@@ -69,10 +69,11 @@ export interface Order {
   shipping: number;
   discount: number;
   total: number;
-  paymentMethod: 'Demo Yape' | 'Contra entrega' | 'Tarjeta VISA';
+  paymentMethod: 'Yape / Plin QR' | 'Demo Yape' | 'Contra entrega' | 'Tarjeta VISA';
   deliveryMode?: 'delivery' | 'retiro';
   pickupStore?: string;
   dateLabel: string;
+  createdAt?: number;
   status: OrderStatus;
 }
 
@@ -84,8 +85,11 @@ export interface ToastMessage {
   isPush?: boolean;
 }
 
+export type UserRole = 'admin' | 'customer';
+
 export interface UserAccount {
   isSignedIn: boolean;
+  role?: UserRole;
   fullName: string;
   username: string;
   email: string;

@@ -55,11 +55,58 @@ const SENTIMENT_STYLES: Record<
   },
 };
 
+function buildLocalSentimentFallback(
+  product: Product,
+  reviews: ProductReview[]
+): CommunitySentimentSummary {
+  const total = reviews.length;
+  const posCount = reviews.filter((r) => r.rating >= 4).length;
+  const neuCount = reviews.filter((r) => r.rating === 3).length;
+  const negCount = reviews.filter((r) => r.rating <= 2).length;
+  const positivePercent = Math.round((posCount / total) * 100);
+  const neutralPercent = Math.round((neuCount / total) * 100);
+  const negativePercent = Math.max(0, 100 - positivePercent - neutralPercent);
+  const avgStars =
+    reviews.reduce((sum, r) => sum + r.rating, 0) / Math.max(1, total);
+  const sentimentScore = Math.min(100, Math.max(0, Math.round((avgStars / 5) * 100)));
+  const overallSentiment: CommunitySentimentSummary['overallSentiment'] =
+    avgStars >= 4.5
+      ? 'Muy Positivo'
+      : avgStars >= 3.6
+      ? 'Positivo'
+      : avgStars >= 2.5
+      ? 'Mixto'
+      : 'Crítico';
+
+  const pros = reviews
+    .filter((r) => r.rating >= 4)
+    .slice(0, 3)
+    .map((r) => `${r.authorName}: "${r.comment.slice(0, 90)}${r.comment.length > 90 ? '…' : ''}"`);
+  const cons = reviews
+    .filter((r) => r.rating <= 3)
+    .slice(0, 2)
+    .map((r) => `${r.authorName}: "${r.comment.slice(0, 90)}${r.comment.length > 90 ? '…' : ''}"`);
+
+  const verifiedCount = reviews.filter((r) => r.verifiedPurchase).length;
+  return {
+    overallSentiment,
+    sentimentScore,
+    positivePercent,
+    neutralPercent,
+    negativePercent,
+    summary: `Basado en ${total} ${total === 1 ? 'reseña escrita' : 'reseñas escritas'} (${verifiedCount} con compra verificada), la obra "${product.shortTitle}" mantiene una valoración media de ${avgStars.toFixed(1)}/5 estrellas entre los lectores de CALIFORNIA.`,
+    pros: pros.length > 0 ? pros : ['Valoración favorable sobre la edición y calidad del ejemplar.'],
+    cons,
+    keywords: [product.categoryLabel, ...product.genre.split(/[,/·]+/).map((g) => g.trim()).filter(Boolean).slice(0, 3)],
+  };
+}
+
 export const CommunityReviewsSummary: React.FC<CommunityReviewsSummaryProps> = ({
   product,
   reviews,
 }) => {
   const [summaryData, setSummaryData] = useState<CommunitySentimentSummary | null>(null);
+  const [isAiPowered, setIsAiPowered] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -102,7 +149,7 @@ export const CommunityReviewsSummary: React.FC<CommunityReviewsSummaryProps> = (
         });
 
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
+        if (!res.ok || data?.fallback) {
           throw new Error(
             typeof data?.error === 'string' && data.error.trim()
               ? data.error
@@ -124,17 +171,18 @@ export const CommunityReviewsSummary: React.FC<CommunityReviewsSummaryProps> = (
 
         cacheRef.current[cacheKey] = normalized;
         setSummaryData(normalized);
-      } catch (err) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'No se pudo conectar con el servicio de análisis IA.';
-        setErrorMsg(msg);
+        setIsAiPowered(true);
+      } catch {
+        const localFallback = buildLocalSentimentFallback(product, reviews);
+        cacheRef.current[cacheKey] = localFallback;
+        setSummaryData(localFallback);
+        setIsAiPowered(false);
+        setErrorMsg(null);
       } finally {
         setIsLoading(false);
       }
     },
-    [cacheKey, product.categoryLabel, product.rating, product.title, reviews]
+    [cacheKey, product, reviews]
   );
 
   useEffect(() => {
@@ -199,7 +247,7 @@ export const CommunityReviewsSummary: React.FC<CommunityReviewsSummaryProps> = (
                 Lo que dice la comunidad
               </h3>
               <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#6844c7]/15 dark:bg-[#6844c7]/35 text-[#5028ad] dark:text-[#e8ddff]">
-                Resumen IA
+                {isAiPowered ? 'Resumen IA' : 'Análisis Comunidad'}
               </span>
             </div>
             <p className="text-[11px] text-[#49454d] dark:text-[#a89bc2]">

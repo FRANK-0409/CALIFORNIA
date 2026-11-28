@@ -1,7 +1,7 @@
-import { jsPDF } from 'jspdf';
 import { Order, Product } from '../types';
 
-export function downloadOrderReceiptPdf(order: Order): void {
+export async function downloadOrderReceiptPdf(order: Order): Promise<void> {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -9,9 +9,10 @@ export function downloadOrderReceiptPdf(order: Order): void {
   });
 
   const isFactura = order.documentType === 'factura';
+  const serialNumber = order.id.replace(/\D/g, '').slice(-5).padStart(5, '0');
   const docLabel = isFactura
-    ? `FACTURA ELECTRONICA F001-${order.id.slice(-3)}`
-    : `BOLETA DE VENTA ELECTRONICA B001-${order.id.slice(-3)}`;
+    ? `FACTURA ELECTRONICA F001-${serialNumber}`
+    : `BOLETA DE VENTA ELECTRONICA B001-${serialNumber}`;
 
   // Header Banner
   doc.setFillColor(36, 27, 54);
@@ -106,35 +107,45 @@ export function downloadOrderReceiptPdf(order: Order): void {
     y += 9;
   });
 
-  // Totals Breakdown (SUNAT IGV 18%)
+  // Totals Breakdown (SUNAT IGV 18% included in total)
   y += 6;
-  const opGravada = order.total / 1.18;
-  const igv = order.total - opGravada;
+  const taxableProducts = Math.max(0, order.subtotal - order.discount);
+  const opGravada = taxableProducts / 1.18;
+  const igv = taxableProducts - opGravada;
 
   doc.setFillColor(245, 243, 239);
-  doc.roundedRect(114, y, 82, 42, 3, 3, 'F');
+  doc.roundedRect(114, y, 82, order.discount > 0 ? 52 : 46, 3, 3, 'F');
 
+  let lineY = y + 8;
   doc.setFontSize(9.5);
   doc.setTextColor(73, 69, 77);
-  doc.text('Op. Gravada:', 120, y + 8);
-  doc.text(`S/ ${opGravada.toFixed(2)}`, 190, y + 8, { align: 'right' });
+  doc.text('Op. Gravada (Prod.):', 120, lineY);
+  doc.text(`S/ ${opGravada.toFixed(2)}`, 190, lineY, { align: 'right' });
 
-  doc.text('IGV (18%):', 120, y + 15);
-  doc.text(`S/ ${igv.toFixed(2)}`, 190, y + 15, { align: 'right' });
+  lineY += 7;
+  doc.text('IGV (18%):', 120, lineY);
+  doc.text(`S/ ${igv.toFixed(2)}`, 190, lineY, { align: 'right' });
 
-  doc.text('Envio:', 120, y + 22);
-  doc.text(order.shipping === 0 ? 'Gratis' : `S/ ${order.shipping.toFixed(2)}`, 190, y + 22, {
+  if (order.discount > 0) {
+    lineY += 7;
+    doc.text('Descuento cupon:', 120, lineY);
+    doc.text(`- S/ ${order.discount.toFixed(2)}`, 190, lineY, { align: 'right' });
+  }
+
+  lineY += 7;
+  doc.text('Envio:', 120, lineY);
+  doc.text(order.shipping === 0 ? 'Gratis' : `S/ ${order.shipping.toFixed(2)}`, 190, lineY, {
     align: 'right',
   });
 
   doc.setDrawColor(202, 196, 205);
-  doc.line(120, y + 26, 190, y + 26);
+  doc.line(120, lineY + 4, 190, lineY + 4);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(11, 4, 29);
-  doc.text('TOTAL PAGADO:', 120, y + 35);
-  doc.text(`S/ ${order.total.toFixed(2)}`, 190, y + 35, { align: 'right' });
+  doc.text('TOTAL PAGADO:', 120, lineY + 13);
+  doc.text(`S/ ${order.total.toFixed(2)}`, 190, lineY + 13, { align: 'right' });
 
   // Footer
   doc.setFont('helvetica', 'normal');
@@ -151,7 +162,11 @@ export function downloadOrderReceiptPdf(order: Order): void {
   doc.save(`${filePrefix}-${order.id}.pdf`);
 }
 
-export function downloadAdminInventoryPdf(products: Product[], orders: Order[]): void {
+export async function downloadAdminInventoryPdf(
+  products: Product[],
+  orders: Order[]
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',

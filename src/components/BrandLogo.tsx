@@ -263,6 +263,8 @@ export const CoverImage: React.FC<CoverImageProps> = ({
     <img
       src={src}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setErrored(true)}
       className={className}

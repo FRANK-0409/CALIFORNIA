@@ -33,9 +33,9 @@ async function createServer() {
     try {
       const apiKey = process.env.GEMINI_API_KEY;
       if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-        return res.status(500).json({
-          error:
-            'No se ha configurado GEMINI_API_KEY en el servidor. Configura la clave en Secrets para generar el análisis con IA.',
+        return res.status(200).json({
+          configured: false,
+          fallback: true,
         });
       }
 
@@ -72,7 +72,7 @@ async function createServer() {
       });
 
       const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         contents: [
           `Analiza las siguientes reseñas reales de clientes en Perú para el producto "${productTitle}" (Categoría: ${categoryLabel}, Calificación promedio: ${productRating.toFixed(1)}/5).`,
           `Reseñas de la comunidad:\n${formattedReviews}`,

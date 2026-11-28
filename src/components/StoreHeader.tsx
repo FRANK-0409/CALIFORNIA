@@ -4,10 +4,8 @@ import {
   Terminal,
   Heart,
   ShoppingBag,
-  ChevronDown,
   Moon,
   Sun,
-  UserCircle2,
   UserPlus,
   LogIn,
   Bell,
@@ -55,6 +53,7 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
   onToggleTheme,
 }) => {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const isAdmin = account.isSignedIn && account.role === 'admin';
 
   const navItems: {
     label: string;
@@ -84,8 +83,8 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
     <header className="fixed top-0 left-0 w-full z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)] dark:shadow-[0_1px_12px_rgba(0,0,0,0.45)]">
       {/* Main Utility Header */}
       <div className="w-full bg-[#fbf9f5]/95 dark:bg-[#120926]/95 backdrop-blur-xl transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12">
-          <div className="h-20 flex items-center justify-between gap-3 lg:gap-5">
+        <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-12">
+          <div className="h-20 flex items-center justify-between gap-4 lg:gap-8">
             {/* Brand Logo */}
             <button
               type="button"
@@ -101,24 +100,21 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
                 e.preventDefault();
                 onSearchSubmit();
               }}
-              className="hidden md:flex flex-1 max-w-lg items-center"
+              className="hidden md:flex flex-1 max-w-2xl items-center"
             >
-              <div className="relative w-full flex items-center bg-white dark:bg-[#1b1133] rounded-lg shadow-sm border border-[#efeeea] dark:border-[#2d214a] focus-within:ring-2 focus-within:ring-[#6844c7]/35">
-                <div className="pl-3 pr-2 text-[#49454d] dark:text-[#cec0e4] flex items-center border-r border-[#efeeea] dark:border-[#2d214a] shrink-0">
-                  <span className="text-[11px] font-semibold">Todo</span>
-                  <ChevronDown className="w-3.5 h-3.5 ml-1" />
-                </div>
+              <div className="relative w-full flex items-center bg-white dark:bg-[#1b1133] rounded-xl shadow-sm border border-[#efeeea] dark:border-[#2d214a] focus-within:ring-2 focus-within:ring-[#6844c7]/40 transition-all">
+                <Search className="w-4 h-4 text-[#49454d] dark:text-[#cec0e4] ml-3.5 shrink-0" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder="Buscar títulos, autores o ISBN..."
-                  className="w-full bg-transparent px-3 py-2 text-[#1b1c1a] dark:text-[#f5f3ef] text-[14px] placeholder:text-[#7a757d] dark:placeholder:text-[#8e82a3] focus:outline-none"
+                  className="w-full bg-transparent px-3 py-2.5 text-[#1b1c1a] dark:text-[#f5f3ef] text-[14px] placeholder:text-[#7a757d] dark:placeholder:text-[#8e82a3] focus:outline-none"
                 />
                 <button
                   type="submit"
                   aria-label="Buscar"
-                  className="p-2 text-[#49454d] dark:text-[#cec0e4] hover:text-[#0b041d] dark:hover:text-white transition-colors cursor-pointer"
+                  className="p-2.5 mr-0.5 text-[#49454d] dark:text-[#cec0e4] hover:text-[#0b041d] dark:hover:text-white transition-colors cursor-pointer"
                 >
                   <Search className="w-4 h-4" />
                 </button>
@@ -126,7 +122,7 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
             </form>
 
             {/* Right Action Controls */}
-            <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
               {/* Mobile Search Toggle */}
               <button
                 type="button"
@@ -155,28 +151,32 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
                 </span>
               </button>
 
-              {/* Mobile Admin Shortcut */}
-              <button
-                type="button"
-                onClick={() => onNavigate('admin')}
-                aria-label="Panel Admin CALIFORNIA"
-                title="Panel Admin CALIFORNIA"
-                className="sm:hidden p-2 rounded-lg bg-[#eae8e4] dark:bg-[#241b36] text-[#6844c7] dark:text-[#c4b0ff] transition-colors cursor-pointer"
-              >
-                <Terminal className="w-4 h-4" />
-              </button>
+              {/* Admin Shortcut (solo visible para cuentas Administrador) */}
+              {isAdmin && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('admin')}
+                    aria-label="Panel Admin CALIFORNIA"
+                    title="Panel Admin CALIFORNIA"
+                    className="sm:hidden p-2 rounded-lg bg-[#eae8e4] dark:bg-[#241b36] text-[#6844c7] dark:text-[#c4b0ff] transition-colors cursor-pointer"
+                  >
+                    <Terminal className="w-4 h-4" />
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => onNavigate('admin')}
-                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#eae8e4] dark:bg-[#241b36] text-[#1b1c1a] dark:text-[#f5f3ef] hover:bg-[#e4e2de] dark:hover:bg-[#31244a] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Terminal className="w-3.5 h-3.5 text-[#6844c7] dark:text-[#9c7afe]" />
-                <span className="text-[11px] font-bold">Panel Admin</span>
-                <span className="text-[10px] font-bold bg-[#6844c7] text-white px-1.5 py-0.5 rounded-full">
-                  CALIFORNIA
-                </span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('admin')}
+                    className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#eae8e4] dark:bg-[#241b36] text-[#1b1c1a] dark:text-[#f5f3ef] hover:bg-[#e4e2de] dark:hover:bg-[#31244a] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Terminal className="w-3.5 h-3.5 text-[#6844c7] dark:text-[#9c7afe]" />
+                    <span className="text-[11px] font-bold">Panel Admin</span>
+                    <span className="text-[10px] font-bold bg-[#6844c7] text-white px-1.5 py-0.5 rounded-full">
+                      CALIFORNIA
+                    </span>
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
@@ -315,8 +315,8 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
 
         {/* Secondary Category Navigation Bar */}
         <div className="bg-white dark:bg-[#170e2e] border-t border-[#efeeea] dark:border-[#2d214a] transition-colors">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12">
-            <nav className="flex items-center gap-1 overflow-x-auto no-scrollbar py-2">
+          <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-12">
+            <nav className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2.5">
               {navItems.map((item) => {
                 const active = isNavActive(item);
                 return (
@@ -324,9 +324,9 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
                     key={item.label}
                     type="button"
                     onClick={() => onNavigate(item.route, item.category)}
-                    className={`px-3 py-1.5 text-[13px] transition-colors whitespace-nowrap shrink-0 rounded-lg cursor-pointer ${
+                    className={`px-3.5 py-1.5 text-[13px] transition-colors whitespace-nowrap shrink-0 rounded-lg cursor-pointer ${
                       active
-                        ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white font-bold'
+                        ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white font-bold shadow-xs'
                         : 'font-semibold text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] dark:hover:bg-[#241b36] hover:text-[#1b1c1a] dark:hover:text-white'
                     }`}
                   >
@@ -337,7 +337,7 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('detalle')}
-                className={`px-3 py-1.5 text-[13px] transition-colors whitespace-nowrap shrink-0 rounded-lg cursor-pointer ml-auto ${
+                className={`px-3.5 py-1.5 text-[13px] transition-colors whitespace-nowrap shrink-0 rounded-lg cursor-pointer ml-auto ${
                   activeRoute === 'detalle'
                     ? 'bg-[#6844c7] text-white font-bold'
                     : 'font-semibold text-[#6844c7] dark:text-[#c4b0ff] hover:bg-[#e8ddff] dark:hover:bg-[#241b36]'

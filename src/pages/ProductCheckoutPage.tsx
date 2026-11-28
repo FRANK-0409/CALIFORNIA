@@ -37,6 +37,8 @@ import {
   Copy,
   Bell,
   BellRing,
+  Layers,
+  Search,
 } from 'lucide-react';
 import { CartItem, CategoryKey, Order, PageRoute, Product, ProductReview, UserAccount } from '../types';
 import { CoverImage, AvatarImage } from '../components/BrandLogo';
@@ -46,6 +48,7 @@ import {
   evaluateCoupon,
   getRecommendedForProduct,
 } from '../utils/recommendations';
+import { getSeriesForProduct } from '../utils/seriesGrouping';
 import { generatePaymentQrDataUrl, WalletBrand } from '../utils/qrGenerator';
 import { CommunityReviewsSummary } from '../components/CommunityReviewsSummary';
 import {
@@ -77,10 +80,11 @@ interface ProductCheckoutPageProps {
     shipping: number;
     discount: number;
     total: number;
-    paymentMethod: 'Demo Yape' | 'Contra entrega' | 'Tarjeta VISA';
+    paymentMethod: 'Yape / Plin QR' | 'Demo Yape' | 'Contra entrega' | 'Tarjeta VISA';
     deliveryMode: 'delivery' | 'retiro';
     pickupStore?: string;
-  }) => Order;
+    couponCode?: string;
+  }) => Order | Promise<Order>;
   onNavigate: (route: PageRoute, category?: CategoryKey | 'all') => void;
   onShowToast: (title: string, subtitle?: string, variant?: 'success' | 'info' | 'warning', isPush?: boolean) => void;
   account: UserAccount;
@@ -128,6 +132,23 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
   const [selectedThumbIdx, setSelectedThumbIdx] = useState(0);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [detailQty, setDetailQty] = useState(1);
+  const [volumeSearch, setVolumeSearch] = useState('');
+
+  const seriesGroup = useMemo(
+    () => getSeriesForProduct(product, allProducts),
+    [product, allProducts]
+  );
+
+  const visibleSeriesVolumes = useMemo(() => {
+    const q = volumeSearch.trim().toLowerCase();
+    if (!q) return seriesGroup.volumes;
+    return seriesGroup.volumes.filter(
+      (v) =>
+        v.volumeLabel.toLowerCase().includes(q) ||
+        v.product.title.toLowerCase().includes(q) ||
+        v.product.sku.toLowerCase().includes(q)
+    );
+  }, [seriesGroup.volumes, volumeSearch]);
 
   // Delivery vs Store Pickup
   const [deliveryMode, setDeliveryMode] = useState<'delivery' | 'retiro'>('delivery');
@@ -147,8 +168,8 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
   const [district, setDistrict] = useState(account.isSignedIn ? account.district : '');
   const [address, setAddress] = useState(account.isSignedIn ? account.address : '');
 
-  // Payment Gateway state ("tipo las tiendas")
-  const [paymentMethod, setPaymentMethod] = useState<'Tarjeta VISA' | 'Demo Yape' | 'Contra entrega'>('Demo Yape');
+  // Payment Gateway state
+  const [paymentMethod, setPaymentMethod] = useState<'Tarjeta VISA' | 'Yape / Plin QR' | 'Contra entrega'>('Yape / Plin QR');
   const [cardNumber, setCardNumber] = useState('');
   const [cardHolder, setCardHolder] = useState(account.isSignedIn && account.fullName ? account.fullName.toUpperCase() : '');
   const [cardExpiry, setCardExpiry] = useState('');
@@ -210,17 +231,14 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
   }, [product.sku]);
 
   const galleryItems = useMemo(() => {
-    const labels = ['Front', 'Lomo', 'Dorso', 'Interior'];
+    const labels = ['Portada', 'Lomo', 'Dorso', 'Interior'];
     if (product.gallery && product.gallery.length >= 2) {
-      return labels.map((label, idx) => ({
-        label,
-        src: product.gallery![idx % product.gallery!.length],
+      return product.gallery.slice(0, 4).map((src, idx) => ({
+        label: labels[idx] || `Vista ${idx + 1}`,
+        src,
       }));
     }
-    return labels.map((label) => ({
-      label,
-      src: product.image,
-    }));
+    return [{ label: 'Portada', src: product.image }];
   }, [product]);
 
   const activeImage = galleryItems[selectedThumbIdx]?.src || product.image;
@@ -290,7 +308,7 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
   }, [walletBrand, grandTotal, qrRefCode]);
 
   useEffect(() => {
-    if (paymentMethod !== 'Demo Yape') return;
+    if (paymentMethod !== 'Yape / Plin QR') return;
     const id = window.setInterval(() => {
       setQrSecondsLeft((prev) => (prev > 0 ? prev - 1 : 600));
     }, 1000);
@@ -309,9 +327,10 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
   );
 
   const installment3 = (product.price / 3).toFixed(2);
-  const discountPct = product.prevPrice
-    ? Math.round(((product.prevPrice - product.price) / product.prevPrice) * 100)
-    : 15;
+  const hasRealDiscount = Boolean(product.prevPrice && product.prevPrice > product.price);
+  const discountPct = hasRealDiscount
+    ? Math.round((((product.prevPrice as number) - product.price) / (product.prevPrice as number)) * 100)
+    : 0;
 
   const formatCardInput = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, 16);
@@ -345,6 +364,15 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
 
   const handleSubmitReview = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!account.isSignedIn) {
+      onShowToast(
+        'Inicia sesión para reseñar',
+        'Debes ingresar a tu cuenta para publicar una reseña en la comunidad.',
+        'info'
+      );
+      onOpenAccount('login');
+      return;
+    }
     if (!reviewAuthor.trim() || !reviewText.trim()) {
       onShowToast('Completa tu nombre y comentario', undefined, 'warning');
       return;
@@ -361,6 +389,15 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
 
   const handleSubmitOrder = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!account.isSignedIn) {
+      onShowToast(
+        'Inicia sesión para finalizar tu compra',
+        'Tus libros en el carrito se mantendrán guardados al entrar o crear tu cuenta.',
+        'info'
+      );
+      onOpenAccount('login');
+      return;
+    }
     if (cart.length === 0) {
       onShowToast('Tu carrito está vacío', 'Agrega al menos un título para confirmar el pedido.', 'warning');
       return;
@@ -369,7 +406,15 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
       onShowToast('Completa tus datos de entrega', 'Nombre, documento, teléfono y correo son obligatorios.', 'warning');
       return;
     }
-    if (documentType === 'factura' && documentNumber.trim().length !== 11) {
+    if (documentType === 'boleta' && !/^\d{8}$/.test(documentNumber.trim())) {
+      onShowToast('DNI inválido', 'Para Boleta Electrónica ingresa un DNI de 8 dígitos.', 'warning');
+      return;
+    }
+    if (!/^\d{9}$/.test(phone.replace(/\s+/g, ''))) {
+      onShowToast('Teléfono inválido', 'Ingresa un número celular peruano de 9 dígitos.', 'warning');
+      return;
+    }
+    if (documentType === 'factura' && !/^\d{11}$/.test(documentNumber.trim())) {
       onShowToast('RUC inválido', 'Para Factura Electrónica ingresa un RUC de 11 dígitos.', 'warning');
       return;
     }
@@ -377,41 +422,69 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
       onShowToast('Falta Razón Social', 'Ingresa la razón social de la empresa para la factura.', 'warning');
       return;
     }
-    if (paymentMethod === 'Tarjeta VISA' && cardNumber.replace(/\s/g, '').length < 15) {
-      onShowToast('Número de tarjeta inválido', 'Ingresa los 16 dígitos de la tarjeta.', 'warning');
+    if (paymentMethod === 'Tarjeta VISA') {
+      if (cardNumber.replace(/\s/g, '').length < 15) {
+        onShowToast('Número de tarjeta inválido', 'Ingresa los 16 dígitos de la tarjeta.', 'warning');
+        return;
+      }
+      if (!/^\d{2}\/\d{2}$/.test(cardExpiry.trim())) {
+        onShowToast('Fecha de vencimiento inválida', 'Ingresa el mes y año en formato MM/AA.', 'warning');
+        return;
+      }
+      if (!/^\d{3,4}$/.test(cardCvv.trim())) {
+        onShowToast('CVV inválido', 'Ingresa el código de seguridad de 3 o 4 dígitos.', 'warning');
+        return;
+      }
+    }
+    if (paymentMethod === 'Yape / Plin QR' && yapeCode.trim().length < 4) {
+      onShowToast(
+        'Falta código de operación',
+        `Ingresa el número de operación de tu transferencia ${walletBrand} (mín. 4 dígitos).`,
+        'warning'
+      );
       return;
     }
 
     setIsProcessingPayment(true);
-    setTimeout(() => {
-      const created = onPlaceOrder({
-        customerName: customerName.trim(),
-        documentType,
-        documentNumber: documentNumber.trim(),
-        businessName: documentType === 'factura' ? businessName.trim() : undefined,
-        email: email.trim(),
-        phone: phone.trim(),
-        department: deliveryMode === 'retiro' ? 'Retiro en Tienda Lima' : selectedRegion.dept,
-        district: deliveryMode === 'retiro' ? selectedStore.name.split('—')[0].trim() : district.trim() || 'San Borja',
-        address:
-          deliveryMode === 'retiro'
-            ? selectedStore.name
-            : address.trim() || 'Entrega coordinada por WhatsApp',
-        subtotal,
-        shipping: shippingCost,
-        discount: discountAmount,
-        total: grandTotal,
-        paymentMethod,
-        deliveryMode,
-        pickupStore: deliveryMode === 'retiro' ? selectedStore.name : undefined,
-      });
-      setIsProcessingPayment(false);
-      setConfirmedOrder(created);
-    }, 850);
+    setTimeout(async () => {
+      try {
+        const created = await onPlaceOrder({
+          customerName: customerName.trim(),
+          documentType,
+          documentNumber: documentNumber.trim(),
+          businessName: documentType === 'factura' ? businessName.trim() : undefined,
+          email: email.trim(),
+          phone: phone.replace(/\s+/g, ''),
+          department: deliveryMode === 'retiro' ? 'Retiro en Tienda Lima' : selectedRegion.dept,
+          district: deliveryMode === 'retiro' ? selectedStore.name.split('—')[0].trim() : district.trim() || 'San Borja',
+          address:
+            deliveryMode === 'retiro'
+              ? selectedStore.name
+              : address.trim() || 'Entrega coordinada por WhatsApp',
+          subtotal,
+          shipping: shippingCost,
+          discount: discountAmount,
+          total: grandTotal,
+          paymentMethod,
+          deliveryMode,
+          pickupStore: deliveryMode === 'retiro' ? selectedStore.name : undefined,
+          couponCode: couponApplied ? couponCode.trim().toUpperCase() : '',
+        });
+        setConfirmedOrder(created);
+      } catch (err) {
+        onShowToast(
+          'No se pudo procesar el pedido',
+          err instanceof Error ? err.message : 'Verifica el stock disponible.',
+          'warning'
+        );
+      } finally {
+        setIsProcessingPayment(false);
+      }
+    }, 650);
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 py-6 space-y-10">
+    <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-12 py-6 space-y-10">
       {/* Top Breadcrumb + Demo Title Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-2 text-[12px] font-semibold text-[#49454d] dark:text-[#cec0e4] flex-wrap">
@@ -438,7 +511,7 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <span className="text-[12px] font-semibold text-[#49454d] dark:text-[#cec0e4] whitespace-nowrap">
-            Ver título demo:
+            Cambiar obra rápida:
           </span>
           <select
             value={product.sku}
@@ -464,33 +537,35 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
           {/* Gallery Section */}
           <div className="bg-white dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] rounded-2xl p-5 sm:p-6 shadow-sm">
             <div className="flex flex-col-reverse sm:flex-row gap-4 sm:gap-6 items-start">
-              {/* Vertical Thumbnails */}
-              <div className="flex sm:flex-col gap-3 w-full sm:w-20 overflow-x-auto no-scrollbar shrink-0">
-                {galleryItems.map((thumb, idx) => {
-                  const active = selectedThumbIdx === idx;
-                  return (
-                    <button
-                      key={thumb.label}
-                      type="button"
-                      onClick={() => setSelectedThumbIdx(idx)}
-                      className={`relative w-16 sm:w-full aspect-[3/4] rounded-xl overflow-hidden border-2 transition-all shrink-0 cursor-pointer bg-[#efeeea] dark:bg-[#241b36] ${
-                        active
-                          ? 'border-[#6844c7] shadow-md'
-                          : 'border-transparent hover:border-[#cac4cd] dark:hover:border-[#493b69]'
-                      }`}
-                    >
-                      <CoverImage
-                        src={thumb.src}
-                        alt={`${product.title} — ${thumb.label}`}
-                        title={thumb.label}
-                      />
-                      <span className="absolute bottom-1 right-1 bg-[#0b041d]/80 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
-                        {thumb.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Vertical Thumbnails (only when multiple distinct images exist) */}
+              {galleryItems.length > 1 && (
+                <div className="flex sm:flex-col gap-3 w-full sm:w-20 overflow-x-auto no-scrollbar shrink-0">
+                  {galleryItems.map((thumb, idx) => {
+                    const active = selectedThumbIdx === idx;
+                    return (
+                      <button
+                        key={thumb.label}
+                        type="button"
+                        onClick={() => setSelectedThumbIdx(idx)}
+                        className={`relative w-16 sm:w-full aspect-[3/4] rounded-xl overflow-hidden border-2 transition-all shrink-0 cursor-pointer bg-[#efeeea] dark:bg-[#241b36] ${
+                          active
+                            ? 'border-[#6844c7] shadow-md'
+                            : 'border-transparent hover:border-[#cac4cd] dark:hover:border-[#493b69]'
+                        }`}
+                      >
+                        <CoverImage
+                          src={thumb.src}
+                          alt={`${product.title} — ${thumb.label}`}
+                          title={thumb.label}
+                        />
+                        <span className="absolute bottom-1 right-1 bg-[#0b041d]/80 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
+                          {thumb.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Main Stage Image */}
               <div className="flex-1 w-full flex flex-col items-center">
@@ -562,7 +637,7 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
                   <Star className="w-4 h-4 fill-[#6844c7] text-[#6844c7]" />
                   <span className="tabular-nums">{product.rating.toFixed(1)}</span>
                   <span className="text-[#49454d] dark:text-[#cec0e4] font-medium">
-                    ({product.reviews} reseñas de lectores)
+                    ({product.reviews} valoraciones)
                   </span>
                 </div>
               </div>
@@ -576,6 +651,73 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
               </p>
             </div>
 
+            {/* Volume / Series Picker when work has multiple volumes */}
+            {seriesGroup.volumes.length > 1 && (
+              <div className="bg-[#f5f3ef] dark:bg-[#0b041d] border border-[#e4e2de] dark:border-[#2d214a] rounded-2xl p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-[#6844c7] dark:text-[#c4b0ff]" />
+                    <div>
+                      <span className="text-[13px] font-extrabold text-[#0b041d] dark:text-white block">
+                        Tomos de {seriesGroup.name} ({seriesGroup.volumes.length} volúmenes)
+                      </span>
+                      <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4]">
+                        Selecciona el volumen que deseas ver o agregar · Stock total: {seriesGroup.totalStock} u.
+                      </span>
+                    </div>
+                  </div>
+                  {seriesGroup.volumes.length > 12 && (
+                    <div className="flex items-center gap-1.5 bg-white dark:bg-[#170e2e] border border-[#e4e2de] dark:border-[#2d214a] rounded-lg px-2.5 py-1.5 w-full sm:w-44">
+                      <Search className="w-3.5 h-3.5 text-[#7a757d]" />
+                      <input
+                        type="text"
+                        value={volumeSearch}
+                        onChange={(e) => setVolumeSearch(e.target.value)}
+                        placeholder="Buscar tomo (ej. 12)..."
+                        className="w-full bg-transparent text-[12px] text-[#0b041d] dark:text-white focus:outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 max-h-48 overflow-y-auto pr-1">
+                  {visibleSeriesVolumes.map(({ product: vol, volumeLabel }) => {
+                    const isActive = vol.sku === product.sku;
+                    const volOut = vol.stock === 0;
+                    return (
+                      <button
+                        key={vol.sku}
+                        type="button"
+                        onClick={() => onSelectProduct(vol)}
+                        className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                          isActive
+                            ? 'bg-[#6844c7] border-[#6844c7] text-white shadow-sm'
+                            : volOut
+                            ? 'bg-[#eae8e4]/60 dark:bg-[#1a112f] border-transparent text-[#7a757d] dark:text-[#8e82a3] opacity-75 hover:opacity-100'
+                            : 'bg-white dark:bg-[#170e2e] border-[#e4e2de] dark:border-[#2d214a] text-[#0b041d] dark:text-white hover:border-[#6844c7]'
+                        }`}
+                      >
+                        <span className="text-[11px] font-extrabold block truncate">
+                          {volumeLabel}
+                        </span>
+                        <span
+                          className={`text-[10px] font-semibold block tabular-nums ${
+                            isActive
+                              ? 'text-[#e8ddff]'
+                              : volOut
+                              ? 'text-[#ba1a1a] dark:text-[#ff8a9b]'
+                              : 'text-[#49454d] dark:text-[#cec0e4]'
+                          }`}
+                        >
+                          {volOut ? 'Agotado' : `S/ ${vol.price.toFixed(0)} · ${vol.stock}u`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Pricing Box */}
             <div className="bg-[#f5f3ef] dark:bg-[#0b041d] border border-transparent dark:border-[#2d214a] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
@@ -588,9 +730,11 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
                       S/ {product.prevPrice.toFixed(2)}
                     </span>
                   )}
-                  <span className="bg-[#ffdadc] text-[#400010] text-[10px] font-black px-2 py-0.5 rounded-md uppercase tracking-wide">
-                    -{discountPct}% DEMO
-                  </span>
+                  {hasRealDiscount && discountPct > 0 && (
+                    <span className="bg-[#ffdadc] text-[#400010] text-[10px] font-black px-2 py-0.5 rounded-md uppercase tracking-wide">
+                      -{discountPct}% DCTO
+                    </span>
+                  )}
                 </div>
                 <p className="text-[11px] font-medium text-[#49454d] dark:text-[#cec0e4] tabular-nums">
                   Hasta 3 cuotas sin intereses de S/ {installment3} con tarjetas BBVA y BCP
@@ -838,7 +982,7 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
                   </span>
                 </div>
                 <h2 className="text-[20px] font-bold text-[#0b041d] dark:text-white mt-0.5">
-                  Comentarios y Reseñas ({productReviews.length})
+                  Comentarios Escritos ({productReviews.length})
                 </h2>
               </div>
               <div className="flex items-center gap-2 bg-[#f5f3ef] dark:bg-[#0b041d] px-3.5 py-2 rounded-xl">
@@ -1227,7 +1371,7 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
               ) : (
                 <>
                   <span className="text-[12px] font-semibold text-[#49454d] dark:text-[#cec0e4]">
-                    Comprando como invitado
+                    Inicia sesión o regístrate al confirmar tu pago
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -1608,23 +1752,23 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
               {/* Option B: Billetera Digital Yape / Plin QR */}
               <div
                 className={`rounded-xl border transition-all overflow-hidden ${
-                  paymentMethod === 'Demo Yape'
+                  paymentMethod === 'Yape / Plin QR'
                     ? 'bg-[#e8ddff]/35 dark:bg-[#231545] border-[#6844c7]'
                     : 'bg-[#f5f3ef] dark:bg-[#0b041d] border-[#e4e2de] dark:border-[#2d214a]'
                 }`}
               >
                 <button
                   type="button"
-                  onClick={() => setPaymentMethod('Demo Yape')}
+                  onClick={() => setPaymentMethod('Yape / Plin QR')}
                   className="w-full p-3.5 text-left flex items-center justify-between gap-3 cursor-pointer"
                 >
                   <div className="flex items-center gap-3">
                     <span
                       className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                        paymentMethod === 'Demo Yape' ? 'border-[#6844c7]' : 'border-[#7a757d]'
+                        paymentMethod === 'Yape / Plin QR' ? 'border-[#6844c7]' : 'border-[#7a757d]'
                       }`}
                     >
-                      {paymentMethod === 'Demo Yape' && (
+                      {paymentMethod === 'Yape / Plin QR' && (
                         <span className="w-2 h-2 rounded-full bg-[#6844c7]" />
                       )}
                     </span>
@@ -1633,14 +1777,14 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
                         Billetera Digital (Yape / Plin / QR)
                       </span>
                       <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4] block">
-                        Escanea el QR oficial y confirma al instante
+                        Escanea el QR oficial e ingresa tu código de operación
                       </span>
                     </div>
                   </div>
                   <QrCode className="w-5 h-5 text-[#6844c7] dark:text-[#c4b0ff] shrink-0" />
                 </button>
 
-                {paymentMethod === 'Demo Yape' && (
+                {paymentMethod === 'Yape / Plin QR' && (
                   <div className="px-4 pb-4 pt-3 border-t border-[#e4e2de]/60 dark:border-[#36255d] space-y-3">
                     {/* Wallet selector + live QR expiration */}
                     <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1765,28 +1909,15 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
 
                         <div className="space-y-1">
                           <label className="text-[10px] font-bold text-[#49454d] dark:text-[#cec0e4] block">
-                            N° de operación / código de aprobación ({qrRefCode})
+                            N° de operación de tu constancia {walletBrand} (Ref. {qrRefCode}) *
                           </label>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={yapeCode}
-                              onChange={(e) => setYapeCode(e.target.value)}
-                              placeholder="Ej. 482910"
-                              className="flex-1 bg-[#f5f3ef] dark:bg-[#0b041d] rounded-lg px-2.5 py-1.5 text-[12px] font-mono text-[#0b041d] dark:text-white border border-[#e4e2de] dark:border-[#2d214a] focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const randomOp = String(Math.floor(100000 + Math.random() * 900000));
-                                setYapeCode(randomOp);
-                                onShowToast('Operación verificada', `Código ${walletBrand} #${randomOp} listo para confirmar.`);
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg bg-[#eae8e4] dark:bg-[#241b36] hover:bg-[#dedbd5] dark:hover:bg-[#31244a] text-[10px] font-bold text-[#0b041d] dark:text-white whitespace-nowrap cursor-pointer"
-                            >
-                              Ya pagué
-                            </button>
-                          </div>
+                          <input
+                            type="text"
+                            value={yapeCode}
+                            onChange={(e) => setYapeCode(e.target.value.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 12))}
+                            placeholder="Ingresa los 6+ dígitos (ej. 482910)"
+                            className="w-full bg-[#f5f3ef] dark:bg-[#0b041d] rounded-lg px-2.5 py-1.5 text-[12px] font-mono text-[#0b041d] dark:text-white border border-[#e4e2de] dark:border-[#2d214a] focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
+                          />
                         </div>
                       </div>
                     </div>
@@ -1956,8 +2087,8 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
                   <div>
                     <span className="font-black text-[#0b041d] dark:text-white block uppercase">
                       {confirmedOrder.documentType === 'factura'
-                        ? 'FACTURA ELECTRÓNICA F001-00482'
-                        : 'BOLETA DE VENTA ELECTRÓNICA B001-01924'}
+                        ? `FACTURA ELECTRÓNICA F001-${confirmedOrder.id.replace(/\D/g, '').slice(-5).padStart(5, '0')}`
+                        : `BOLETA DE VENTA ELECTRÓNICA B001-${confirmedOrder.id.replace(/\D/g, '').slice(-5).padStart(5, '0')}`}
                     </span>
                     <span className="text-[10px] text-[#49454d] dark:text-[#cec0e4] font-mono">
                       RUC Emisor: 20609912341 • CALIFORNIA LIBROS S.A.C.
@@ -2008,10 +2139,10 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
               <div className="border-t border-[#e4e2de] dark:border-[#241b36] pt-2.5 flex items-center justify-between">
                 <div className="space-y-0.5 text-[11px] text-[#49454d] dark:text-[#cec0e4] tabular-nums">
                   <span className="block">
-                    Op. Gravada: S/ {(confirmedOrder.total / 1.18).toFixed(2)}
+                    Op. Gravada (Prod.): S/ {(Math.max(0, confirmedOrder.subtotal - confirmedOrder.discount) / 1.18).toFixed(2)}
                   </span>
                   <span className="block">
-                    IGV (18%): S/ {(confirmedOrder.total - confirmedOrder.total / 1.18).toFixed(2)}
+                    IGV (18%): S/ {(Math.max(0, confirmedOrder.subtotal - confirmedOrder.discount) - Math.max(0, confirmedOrder.subtotal - confirmedOrder.discount) / 1.18).toFixed(2)}
                   </span>
                   <span className="block font-bold text-[#6844c7] dark:text-[#c4b0ff]">
                     Pagado con {confirmedOrder.paymentMethod}
@@ -2028,7 +2159,13 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+            <div
+              className={`grid grid-cols-1 ${
+                account.isSignedIn && account.role === 'admin'
+                  ? 'sm:grid-cols-3'
+                  : 'sm:grid-cols-2'
+              } gap-2.5 pt-1`}
+            >
               <button
                 type="button"
                 onClick={() => {
@@ -2053,17 +2190,19 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
               >
                 Seguir Comprando
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmedOrder(null);
-                  onNavigate('admin');
-                }}
-                className="py-2.5 px-3 rounded-xl bg-[#6844c7] hover:bg-[#5028ad] text-white text-[12px] font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>Panel Admin</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              {account.isSignedIn && account.role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmedOrder(null);
+                    onNavigate('admin');
+                  }}
+                  className="py-2.5 px-3 rounded-xl bg-[#6844c7] hover:bg-[#5028ad] text-white text-[12px] font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>Panel Admin</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
         </div>

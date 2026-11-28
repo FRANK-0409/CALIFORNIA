@@ -667,6 +667,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     dimensions: '11.5 x 17.5 cm',
     genre: 'Spokon, Deportes, Shonen',
     isbn: '978-841-112-881-0',
+    isPopular: true,
     isRecent: true,
   },
   {
@@ -901,6 +902,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     dimensions: '14.5 x 22.0 cm',
     genre: 'Clásico Ruso, Drama Psicológico',
     isbn: '978-842-068-259-4',
+    isPopular: true,
   },
   {
     id: 'lib-008',
@@ -1079,6 +1081,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     dimensions: '17.0 x 26.0 cm',
     genre: 'Sci-Fi, Ópera Espacial, Premio Eisner',
     isbn: '978-841-592-194-3',
+    isPopular: true,
     isRecent: true,
   },
   {

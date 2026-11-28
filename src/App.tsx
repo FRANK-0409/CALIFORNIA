@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { Component, ErrorInfo, lazy, ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CartItem,
   CategoryKey,
@@ -23,6 +23,25 @@ import {
 } from './data/catalog';
 import { INITIAL_REVIEWS } from './data/reviews';
 import {
+  DbOrderRow,
+  DbProductRow,
+  DbProfileRow,
+  DbPushNotificationRow,
+  DbReviewRow,
+  DbSupportTicketRow,
+  isSupabaseConfigured,
+  mapDbNotifToNotif,
+  mapDbOrderToOrder,
+  mapDbProductToProduct,
+  mapDbProfileToAccount,
+  mapDbProfileToStoredUser,
+  mapDbReviewToReview,
+  mapDbTicketToTicket,
+  mapProductToDbRow,
+  supabase,
+  translateSupabaseAuthError,
+} from './lib/supabase';
+import {
   ORDER_STATUS_LABELS,
   buildBackInStockPushPayload,
   buildOrderStatusPushPayload,
@@ -38,13 +57,60 @@ import { MiniCartDrawer } from './components/MiniCartDrawer';
 import { WishlistModal } from './components/WishlistModal';
 import { AccountModal } from './components/AccountModal';
 import { PushNotificationsModal } from './components/PushNotificationsModal';
-import { AuthGateScreen } from './components/AuthGateScreen';
 import { SupportWidget, SupportTab } from './components/SupportWidget';
 import { ToastContainer } from './components/ToastContainer';
 import { HomePage } from './pages/HomePage';
-import { CatalogPage } from './pages/CatalogPage';
-import { ProductCheckoutPage } from './pages/ProductCheckoutPage';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
+
+const CatalogPage = lazy(() =>
+  import('./pages/CatalogPage').then((m) => ({ default: m.CatalogPage }))
+);
+const ProductCheckoutPage = lazy(() =>
+  import('./pages/ProductCheckoutPage').then((m) => ({ default: m.ProductCheckoutPage }))
+);
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+);
+
+class RouteErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message || 'Error al cargar la vista.' };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('[RouteErrorBoundary]', error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-[60vh] flex flex-col items-center justify-center p-8 text-center space-y-4">
+          <h2 className="text-[20px] font-extrabold text-[#0b041d] dark:text-white">
+            No se pudo cargar esta sección
+          </h2>
+          <p className="text-[13px] text-[#49454d] dark:text-[#cec0e4] max-w-md">
+            Verifica que el servidor esté activo y recarga la página para continuar.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-5 py-2.5 rounded-xl bg-[#6844c7] hover:bg-[#5028ad] text-white text-[13px] font-bold cursor-pointer"
+          >
+            Recargar página
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const STORAGE_KEYS = {
   products: 'california_products_v10',
@@ -59,7 +125,6 @@ const STORAGE_KEYS = {
   tickets: 'california_tickets_v1',
   pushNotifications: 'california_push_notifications_v2',
   pushPrefs: 'california_push_prefs_v1',
-  guestAccess: 'california_guest_access_v2',
 };
 
 function getUserCartKey(email: string): string {
@@ -76,6 +141,7 @@ function getUserStockAlertsKey(email: string): string {
 
 const GUEST_ACCOUNT: UserAccount = {
   isSignedIn: false,
+  role: 'customer',
   fullName: '',
   username: '',
   email: '',
@@ -98,9 +164,21 @@ function readStorage<T>(key: string, fallback: T): T {
   }
 }
 
+const REMOVED_DUPLICATE_SKUS = new Set([
+  'MNG-POP-022',
+  'LIB-POP-015',
+  'LIB-BS-001',
+  'COM-028',
+  'COM-POP-012',
+]);
+
 export default function App() {
   const [products, setProducts] = useState<Product[]>(() =>
-    readStorage<Product[]>(STORAGE_KEYS.products, INITIAL_PRODUCTS)
+    isSupabaseConfigured
+      ? INITIAL_PRODUCTS.filter((p) => !REMOVED_DUPLICATE_SKUS.has(p.sku))
+      : readStorage<Product[]>(STORAGE_KEYS.products, INITIAL_PRODUCTS).filter(
+          (p) => !REMOVED_DUPLICATE_SKUS.has(p.sku)
+        )
   );
   const [cart, setCart] = useState<CartItem[]>(() =>
     readStorage<CartItem[]>(STORAGE_KEYS.cart, [])
@@ -117,12 +195,20 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() =>
     readStorage<'light' | 'dark'>(STORAGE_KEYS.theme, 'light')
   );
-  const [registeredUsers, setRegisteredUsers] = useState<StoredUserAccount[]>(() =>
-    readStorage<StoredUserAccount[]>(STORAGE_KEYS.users, [])
-  );
-  const [account, setAccount] = useState<UserAccount>(() =>
-    readStorage<UserAccount>(STORAGE_KEYS.account, GUEST_ACCOUNT)
-  );
+  const [registeredUsers, setRegisteredUsers] = useState<StoredUserAccount[]>(() => {
+    if (isSupabaseConfigured) return [];
+    const stored = readStorage<StoredUserAccount[]>(STORAGE_KEYS.users, []);
+    return stored.map((u) => ({
+      ...u,
+      role: u.role || 'customer',
+    }));
+  });
+  const [account, setAccount] = useState<UserAccount>(() => {
+    if (isSupabaseConfigured) return GUEST_ACCOUNT;
+    const stored = readStorage<UserAccount>(STORAGE_KEYS.account, GUEST_ACCOUNT);
+    if (!stored.isSignedIn) return stored;
+    return { ...stored, role: stored.role || 'customer' };
+  });
   const [reviews, setReviews] = useState<ProductReview[]>(() =>
     readStorage<ProductReview[]>(STORAGE_KEYS.reviews, INITIAL_REVIEWS)
   );
@@ -145,13 +231,213 @@ export default function App() {
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  const [guestAccess, setGuestAccess] = useState<boolean>(() =>
-    readStorage<boolean>(STORAGE_KEYS.guestAccess, false)
-  );
   const [accountAuthMode, setAccountAuthMode] = useState<'login' | 'register'>('login');
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [supportTab, setSupportTab] = useState<SupportTab>('chat');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const authUserIdRef = useRef<string | null>(null);
+  const prefsHydratedRef = useRef<boolean>(false);
+  const cartRef = useRef<CartItem[]>(cart);
+  const wishlistRef = useRef<string[]>(wishlist);
+  const stockAlertsRef = useRef<string[]>(stockAlerts);
+  cartRef.current = cart;
+  wishlistRef.current = wishlist;
+  stockAlertsRef.current = stockAlerts;
+
+  const loadCatalogAndReviews = useCallback(async () => {
+    const sb = supabase;
+    if (!isSupabaseConfigured || !sb) return false;
+    try {
+      const loadedProducts: Product[] = [];
+      let from = 0;
+      const pageSize = 1000;
+      while (true) {
+        const { data, error } = await sb
+          .from('products')
+          .select('*')
+          .order('sku')
+          .range(from, from + pageSize - 1);
+        if (error || !data || data.length === 0) break;
+        loadedProducts.push(
+          ...(data as DbProductRow[])
+            .map(mapDbProductToProduct)
+            .filter((p) => !REMOVED_DUPLICATE_SKUS.has(p.sku))
+        );
+        if (data.length < pageSize) break;
+        from += pageSize;
+      }
+      if (loadedProducts.length > 0) {
+        setProducts(loadedProducts);
+      }
+
+      const { data: revData } = await sb
+        .from('reviews')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (revData && revData.length > 0) {
+        setReviews((revData as DbReviewRow[]).map(mapDbReviewToReview));
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const hydrateUserFromSupabase = useCallback(async (userId: string) => {
+    if (!supabase) return null;
+    const wasGuest = authUserIdRef.current === null;
+    authUserIdRef.current = userId;
+    prefsHydratedRef.current = false;
+
+    const { data: profileRow } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle();
+
+    let resolvedAccount: UserAccount | null = null;
+    if (profileRow) {
+      resolvedAccount = mapDbProfileToAccount(profileRow as DbProfileRow);
+      setAccount(resolvedAccount);
+      setPushPrefs((prev) => ({
+        ...prev,
+        [resolvedAccount!.email.trim().toLowerCase()]: (profileRow as DbProfileRow).push_enabled,
+      }));
+    }
+
+    const { data: prefsRow } = await supabase
+      .from('user_preferences')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+    const dbCart = prefsRow && Array.isArray(prefsRow.cart) ? (prefsRow.cart as CartItem[]) : [];
+    const dbWishlist =
+      prefsRow && Array.isArray(prefsRow.wishlist) ? (prefsRow.wishlist as string[]) : [];
+    const dbAlerts =
+      prefsRow && Array.isArray(prefsRow.stock_alerts) ? (prefsRow.stock_alerts as string[]) : [];
+
+    if (wasGuest && (cartRef.current.length > 0 || wishlistRef.current.length > 0 || stockAlertsRef.current.length > 0)) {
+      const mergedCart = [...dbCart];
+      for (const guestItem of cartRef.current) {
+        const existing = mergedCart.find((i) => i.sku === guestItem.sku);
+        if (existing) existing.qty += guestItem.qty;
+        else mergedCart.push(guestItem);
+      }
+      const mergedWishlist = Array.from(new Set([...dbWishlist, ...wishlistRef.current]));
+      const mergedAlerts = Array.from(new Set([...dbAlerts, ...stockAlertsRef.current]));
+      setCart(mergedCart);
+      setWishlist(mergedWishlist);
+      setStockAlerts(mergedAlerts);
+    } else {
+      setCart(dbCart);
+      setWishlist(dbWishlist);
+      setStockAlerts(dbAlerts);
+    }
+    prefsHydratedRef.current = true;
+
+    const { data: orderRows } = await supabase
+      .from('orders')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (orderRows) {
+      setOrders((orderRows as DbOrderRow[]).map(mapDbOrderToOrder));
+    }
+
+    const { data: notifRows } = await supabase
+      .from('push_notifications')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (notifRows) {
+      setPushNotifications((notifRows as DbPushNotificationRow[]).map(mapDbNotifToNotif));
+    }
+
+    if (resolvedAccount?.role === 'admin') {
+      const [{ data: allProfiles }, { data: allTickets }] = await Promise.all([
+        supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+        supabase.from('support_tickets').select('*').order('created_at', { ascending: false }),
+      ]);
+      if (allProfiles) {
+        setRegisteredUsers((allProfiles as DbProfileRow[]).map(mapDbProfileToStoredUser));
+      }
+      if (allTickets) {
+        setTickets((allTickets as DbSupportTicketRow[]).map(mapDbTicketToTicket));
+      }
+    }
+
+    return resolvedAccount;
+  }, []);
+
+  useEffect(() => {
+    const sb = supabase;
+    if (!isSupabaseConfigured || !sb) return;
+    let active = true;
+
+    void loadCatalogAndReviews();
+
+    sb.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      if (data.session?.user) {
+        void hydrateUserFromSupabase(data.session.user.id);
+      } else {
+        authUserIdRef.current = null;
+        setAccount(GUEST_ACCOUNT);
+      }
+    });
+
+    const { data: authSub } = sb.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        if (session?.user) {
+          void hydrateUserFromSupabase(session.user.id);
+        }
+        setPasswordRecoveryMode(true);
+        setIsAccountOpen(true);
+      } else if (event === 'SIGNED_OUT' || !session?.user) {
+        authUserIdRef.current = null;
+        prefsHydratedRef.current = false;
+        setPasswordRecoveryMode(false);
+        setAccount(GUEST_ACCOUNT);
+        setCart([]);
+        setWishlist([]);
+        setStockAlerts([]);
+        setOrders([]);
+        setPushNotifications([]);
+        setActiveRoute((prev) => (prev === 'admin' ? 'inicio' : prev));
+      } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        if (authUserIdRef.current !== session.user.id) {
+          void hydrateUserFromSupabase(session.user.id);
+        }
+      }
+    });
+
+    return () => {
+      active = false;
+      authSub.subscription.unsubscribe();
+    };
+  }, [hydrateUserFromSupabase, loadCatalogAndReviews]);
+
+  useEffect(() => {
+    const sb = supabase;
+    if (!isSupabaseConfigured || !sb) return;
+    const uid = authUserIdRef.current;
+    if (!uid || !account.isSignedIn || !prefsHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void sb
+        .from('user_preferences')
+        .upsert(
+          {
+            user_id: uid,
+            cart,
+            wishlist,
+            stock_alerts: stockAlerts,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id' }
+        );
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [cart, wishlist, stockAlerts, account.isSignedIn]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -211,6 +497,10 @@ export default function App() {
 
   useEffect(() => {
     try {
+      if (isSupabaseConfigured) {
+        window.localStorage.removeItem(STORAGE_KEYS.products);
+        return;
+      }
       window.localStorage.setItem(STORAGE_KEYS.products, JSON.stringify(products));
     } catch {
       // ignore storage quota errors
@@ -312,8 +602,23 @@ export default function App() {
     setIsAccountOpen(true);
   };
 
-  const handleSaveAccount = (nextAccount: UserAccount, toastMessage?: string) => {
+  const handleSaveAccount = async (nextAccount: UserAccount, toastMessage?: string) => {
     setAccount(nextAccount);
+    if (isSupabaseConfigured && supabase && authUserIdRef.current) {
+      await supabase
+        .from('profiles')
+        .update({
+          full_name: nextAccount.fullName,
+          username: nextAccount.username,
+          phone: nextAccount.phone,
+          document_number: nextAccount.documentNumber,
+          department: nextAccount.department,
+          district: nextAccount.district,
+          address: nextAccount.address,
+          avatar_url: nextAccount.avatarUrl,
+        })
+        .eq('id', authUserIdRef.current);
+    }
     setRegisteredUsers((prev) =>
       prev.map((u) =>
         u.email.toLowerCase() === nextAccount.email.toLowerCase()
@@ -337,11 +642,43 @@ export default function App() {
     }
   };
 
-  const handleLoginAccount = (
+  const handleLoginAccount = async (
     emailInput: string,
     passwordInput: string
-  ): { ok: boolean; error?: string } => {
+  ): Promise<{ ok: boolean; error?: string; info?: string }> => {
     const normalizedEmail = emailInput.trim().toLowerCase();
+
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: normalizedEmail,
+        password: passwordInput,
+      });
+      if (error || !data.user) {
+        return {
+          ok: false,
+          error: translateSupabaseAuthError(
+            error?.message || 'No se pudo iniciar sesión.',
+            error?.code
+          ),
+        };
+      }
+      const hydrated = await hydrateUserFromSupabase(data.user.id);
+      const resolvedRole = hydrated?.role || 'customer';
+      if (resolvedRole === 'admin') {
+        setActiveRoute('admin');
+        showToast(
+          `Bienvenido, ${hydrated?.fullName || 'Administrador'}`,
+          'Acceso total habilitado en el Portal Administrador.'
+        );
+      } else {
+        showToast(
+          `Bienvenido de nuevo, ${hydrated?.fullName || normalizedEmail}`,
+          `@${hydrated?.username || 'lector'} · ${hydrated?.roleLabel || 'Cliente'}`
+        );
+      }
+      return { ok: true };
+    }
+
     const matched = registeredUsers.find(
       (u) => u.email.toLowerCase() === normalizedEmail
     );
@@ -358,21 +695,71 @@ export default function App() {
       };
     }
     const { password: _pwd, ...publicUser } = matched;
+    const resolvedRole = publicUser.role || 'customer';
     const savedCart = readStorage<CartItem[]>(getUserCartKey(normalizedEmail), []);
     const savedWishlist = readStorage<string[]>(getUserWishlistKey(normalizedEmail), []);
     const savedAlerts = readStorage<string[]>(getUserStockAlertsKey(normalizedEmail), []);
     setCart(savedCart);
     setWishlist(savedWishlist);
     setStockAlerts(savedAlerts);
-    setAccount({ ...publicUser, isSignedIn: true });
-    showToast(`Bienvenido de nuevo, ${publicUser.fullName}`, `@${publicUser.username} · ${publicUser.roleLabel}`);
+    setAccount({ ...publicUser, role: resolvedRole, isSignedIn: true });
+    if (resolvedRole === 'admin') {
+      setActiveRoute('admin');
+      showToast(
+        `Bienvenido, ${publicUser.fullName}`,
+        'Acceso total habilitado en el Portal Administrador.'
+      );
+    } else {
+      showToast(
+        `Bienvenido de nuevo, ${publicUser.fullName}`,
+        `@${publicUser.username} · ${publicUser.roleLabel}`
+      );
+    }
     return { ok: true };
   };
 
-  const handleRegisterAccount = (
+  const handleRegisterAccount = async (
     newUser: StoredUserAccount
-  ): { ok: boolean; error?: string } => {
+  ): Promise<{ ok: boolean; error?: string; info?: string }> => {
     const normalizedEmail = newUser.email.trim().toLowerCase();
+
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.auth.signUp({
+        email: normalizedEmail,
+        password: newUser.password,
+        options: {
+          data: {
+            full_name: newUser.fullName,
+            username: newUser.username,
+            phone: newUser.phone,
+            document_number: newUser.documentNumber,
+            department: newUser.department,
+            district: newUser.district,
+            address: newUser.address,
+            avatar_url: newUser.avatarUrl,
+          },
+        },
+      });
+      if (error) {
+        return {
+          ok: false,
+          error: translateSupabaseAuthError(error.message, error.code),
+        };
+      }
+      if (data.user && !data.session) {
+        return {
+          ok: true,
+          info: '¡Cuenta creada! Revisa tu correo electrónico para confirmar tu cuenta y luego inicia sesión.',
+        };
+      }
+      if (data.user && data.session) {
+        await hydrateUserFromSupabase(data.user.id);
+        showToast(`¡Cuenta creada con éxito!`, `Bienvenido, ${newUser.fullName}`);
+        return { ok: true };
+      }
+      return { ok: false, error: 'No se pudo completar el registro.' };
+    }
+
     const exists = registeredUsers.some(
       (u) => u.email.toLowerCase() === normalizedEmail
     );
@@ -382,8 +769,12 @@ export default function App() {
         error: 'Este correo ya está registrado. Inicia sesión con tu contraseña.',
       };
     }
-    setRegisteredUsers((prev) => [newUser, ...prev]);
-    const { password: _pwd, ...publicUser } = newUser;
+    const customerRecord: StoredUserAccount = {
+      ...newUser,
+      role: 'customer',
+    };
+    setRegisteredUsers((prev) => [customerRecord, ...prev]);
+    const { password: _pwd, ...publicUser } = customerRecord;
     try {
       window.localStorage.setItem(getUserCartKey(normalizedEmail), JSON.stringify([]));
       window.localStorage.setItem(getUserWishlistKey(normalizedEmail), JSON.stringify([]));
@@ -394,32 +785,77 @@ export default function App() {
     setCart([]);
     setWishlist([]);
     setStockAlerts([]);
-    setAccount({ ...publicUser, isSignedIn: true });
+    setAccount({ ...publicUser, role: 'customer', isSignedIn: true });
     showToast(`¡Cuenta creada con éxito!`, `Bienvenido, ${publicUser.fullName}`);
     return { ok: true };
   };
 
-  const handleSignOut = () => {
+  const handleResetPassword = async (
+    emailInput: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!isSupabaseConfigured || !supabase) {
+      return {
+        ok: false,
+        error: 'La recuperación de contraseña requiere estar conectado a Supabase Auth.',
+      };
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(emailInput.trim(), {
+      redirectTo: window.location.origin,
+    });
+    if (error) {
+      return { ok: false, error: translateSupabaseAuthError(error.message, error.code) };
+    }
+    showToast('Correo de recuperación enviado', `Revisa la bandeja de ${emailInput.trim()}`);
+    return { ok: true };
+  };
+
+  const handleUpdatePassword = async (
+    newPassword: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!isSupabaseConfigured || !supabase) {
+      return {
+        ok: false,
+        error: 'Actualizar contraseña requiere estar conectado a Supabase Auth.',
+      };
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      return { ok: false, error: translateSupabaseAuthError(error.message, error.code) };
+    }
+    setPasswordRecoveryMode(false);
+    showToast('Contraseña actualizada', 'Tu nueva clave ya está activa.');
+    return { ok: true };
+  };
+
+  const handleGoogleSignIn = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!isSupabaseConfigured || !supabase) {
+      return {
+        ok: false,
+        error: 'El acceso con Google requiere estar conectado a Supabase Auth.',
+      };
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin },
+    });
+    if (error) {
+      return { ok: false, error: translateSupabaseAuthError(error.message, error.code) };
+    }
+    return { ok: true };
+  };
+
+  const handleSignOut = async () => {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut();
+    }
+    authUserIdRef.current = null;
+    prefsHydratedRef.current = false;
     setAccount(GUEST_ACCOUNT);
     setCart([]);
     setWishlist([]);
     setStockAlerts([]);
-    setGuestAccess(false);
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.guestAccess, JSON.stringify(false));
-    } catch {
-      // ignore
-    }
-    showToast('Sesión cerrada', 'Puedes iniciar sesión, crear otra cuenta o continuar como invitado.', 'info');
-  };
-
-  const handleContinueAsGuest = () => {
-    setGuestAccess(true);
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.guestAccess, JSON.stringify(true));
-    } catch {
-      // ignore
-    }
+    setActiveRoute((prev) => (prev === 'admin' ? 'inicio' : prev));
+    showToast('Sesión cerrada', 'Puedes seguir explorando la tienda o iniciar sesión nuevamente.', 'info');
   };
 
   const handleOpenSupport = (tab: SupportTab = 'chat') => {
@@ -433,6 +869,10 @@ export default function App() {
     rating: number;
     comment: string;
   }) => {
+    if (!requireAuth('publicar una reseña')) return;
+    const hasPurchasedSku = orders.some((o) =>
+      o.items.some((item) => item.sku === input.sku)
+    );
     const newRev: ProductReview = {
       id: `rev-${Date.now()}`,
       sku: input.sku,
@@ -441,9 +881,22 @@ export default function App() {
       rating: input.rating,
       comment: input.comment,
       dateLabel: 'Hace un momento',
-      verifiedPurchase: account.isSignedIn,
+      verifiedPurchase: hasPurchasedSku,
     };
     setReviews((prev) => [newRev, ...prev]);
+    if (isSupabaseConfigured && supabase) {
+      void supabase.from('reviews').insert({
+        id: newRev.id,
+        sku: newRev.sku,
+        user_id: authUserIdRef.current,
+        author_name: newRev.authorName,
+        author_avatar: newRev.authorAvatar ?? null,
+        rating: newRev.rating,
+        comment: newRev.comment,
+        date_label: newRev.dateLabel,
+        verified_purchase: newRev.verifiedPurchase,
+      });
+    }
     setProducts((prev) =>
       prev.map((p) => {
         if (p.sku !== input.sku) return p;
@@ -462,15 +915,59 @@ export default function App() {
   ): SupportTicket => {
     const created: SupportTicket = {
       ...input,
-      id: `ATN-2025-${String(101 + tickets.length)}`,
+      id: `ATN-2026-${String(101 + tickets.length)}`,
       createdAt: 'Hace unos segundos',
       status: 'Recibido',
     };
     setTickets((prev) => [created, ...prev]);
+    if (isSupabaseConfigured && supabase) {
+      void supabase.from('support_tickets').insert({
+        id: created.id,
+        user_id: authUserIdRef.current,
+        name: created.name,
+        email: created.email,
+        topic: created.topic,
+        message: created.message,
+        created_at_label: created.createdAt,
+        status: created.status,
+      });
+    }
     return created;
   };
 
+  const isAdmin = account.isSignedIn && account.role === 'admin';
+
+  const handleDeleteReview = (reviewId: string) => {
+    setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+    if (isSupabaseConfigured && supabase) {
+      void supabase.from('reviews').delete().eq('id', reviewId);
+    }
+    showToast('Reseña eliminada', 'Moderación aplicada al catálogo.', 'info');
+  };
+
+  const handleUpdateTicketStatus = (
+    ticketId: string,
+    status: SupportTicket['status']
+  ) => {
+    setTickets((prev) =>
+      prev.map((t) => (t.id === ticketId ? { ...t, status } : t))
+    );
+    if (isSupabaseConfigured && supabase) {
+      void supabase.from('support_tickets').update({ status }).eq('id', ticketId);
+    }
+    showToast('Ticket actualizado', `#${ticketId} → ${status}`);
+  };
+
   const handleNavigate = (route: PageRoute, category?: CategoryKey | 'all') => {
+    if (route === 'admin' && !isAdmin) {
+      showToast(
+        'Acceso exclusivo de Administrador',
+        'Inicia sesión con una cuenta de administrador para ingresar al panel.',
+        'warning'
+      );
+      handleOpenAccount('login');
+      return;
+    }
     setActiveRoute(route);
     if (category !== undefined) {
       setSelectedCategory(category);
@@ -491,6 +988,17 @@ export default function App() {
     setSelectedProductSku(product.sku);
     setActiveRoute('detalle');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const requireAuth = (actionLabel: string): boolean => {
+    if (account.isSignedIn) return true;
+    showToast(
+      'Inicia sesión o crea tu cuenta',
+      `Para ${actionLabel}, primero debes iniciar sesión o registrarte.`,
+      'info'
+    );
+    handleOpenAccount('register');
+    return false;
   };
 
   const handleToggleWishlist = (sku: string) => {
@@ -583,7 +1091,7 @@ export default function App() {
     showToast('Producto retirado del carrito', undefined, 'info');
   };
 
-  const handlePlaceOrder = (orderInput: {
+  const handlePlaceOrder = async (orderInput: {
     customerName: string;
     documentType: 'boleta' | 'factura';
     documentNumber: string;
@@ -597,15 +1105,15 @@ export default function App() {
     shipping: number;
     discount: number;
     total: number;
-    paymentMethod: 'Demo Yape' | 'Contra entrega' | 'Tarjeta VISA';
+    paymentMethod: 'Yape / Plin QR' | 'Demo Yape' | 'Contra entrega' | 'Tarjeta VISA';
     deliveryMode: 'delivery' | 'retiro';
     pickupStore?: string;
-  }): Order => {
-    const nextNumber = 90 + orders.length;
-    const orderId = `CAL-2025-0${nextNumber}`;
+    couponCode?: string;
+  }): Promise<Order> => {
+    const orderId = `CAL-2026-${String(Date.now()).slice(-5)}`;
     const itemsSummary = cart.map((i) => `${i.qty}x ${i.title}`).join(' + ');
 
-    const newOrder: Order = {
+    let newOrder: Order = {
       id: orderId,
       customerName: orderInput.customerName,
       documentType: orderInput.documentType,
@@ -626,8 +1134,48 @@ export default function App() {
       deliveryMode: orderInput.deliveryMode,
       pickupStore: orderInput.pickupStore,
       dateLabel: 'Hace unos segundos',
+      createdAt: Date.now(),
       status: 'pendiente',
     };
+
+    if (isSupabaseConfigured && supabase && authUserIdRef.current) {
+      const rpcBaseParams = {
+        p_order_id: orderId,
+        p_customer_name: orderInput.customerName,
+        p_document_type: orderInput.documentType,
+        p_document_number: orderInput.documentNumber,
+        p_business_name: orderInput.businessName ?? null,
+        p_email: orderInput.email,
+        p_phone: orderInput.phone,
+        p_department: orderInput.department,
+        p_district: orderInput.district,
+        p_address: orderInput.address,
+        p_items_summary: itemsSummary,
+        p_items: cart,
+        p_subtotal: orderInput.subtotal,
+        p_shipping: orderInput.shipping,
+        p_discount: orderInput.discount,
+        p_total: orderInput.total,
+        p_payment_method: orderInput.paymentMethod,
+        p_delivery_mode: orderInput.deliveryMode,
+        p_pickup_store: orderInput.pickupStore ?? null,
+      };
+      let { data, error } = await supabase.rpc('place_order_atomic', {
+        ...rpcBaseParams,
+        p_coupon_code: orderInput.couponCode || '',
+      });
+      if (error && (error.code === 'PGRST202' || error.message?.includes('p_coupon_code'))) {
+        const retry = await supabase.rpc('place_order_atomic', rpcBaseParams);
+        data = retry.data;
+        error = retry.error;
+      }
+      if (error) {
+        throw new Error(error.message);
+      }
+      if (data) {
+        newOrder = mapDbOrderToOrder(data as DbOrderRow);
+      }
+    }
 
     setProducts((prev) =>
       prev.map((prod) => {
@@ -666,6 +1214,19 @@ export default function App() {
         read: false,
       };
       setPushNotifications((prev) => [payNotif, ...prev]);
+      if (isSupabaseConfigured && supabase && authUserIdRef.current) {
+        void supabase.from('push_notifications').insert({
+          id: payNotif.id,
+          order_id: payNotif.orderId ?? null,
+          recipient_user_id: authUserIdRef.current,
+          recipient_email: payNotif.recipientEmail,
+          status: payNotif.status,
+          title: payNotif.title,
+          body: payNotif.body,
+          created_at_label: payNotif.createdAt,
+          read: false,
+        });
+      }
     }
 
     void showBrowserPushNotification({
@@ -748,6 +1309,12 @@ export default function App() {
     setProducts((prev) =>
       prev.map((p) => (p.sku === sku ? { ...p, stock: newStock } : p))
     );
+    if (isSupabaseConfigured && supabase) {
+      void supabase
+        .from('products')
+        .update({ stock: newStock, updated_at: new Date().toISOString() })
+        .eq('sku', sku);
+    }
     showToast('Stock actualizado', `${sku} ahora tiene ${newStock} unidades.`);
     if (existing) {
       dispatchStockArrivalAlerts({ ...existing, stock: newStock }, prevStock, newStock);
@@ -756,6 +1323,9 @@ export default function App() {
 
   const handleCreateProduct = (newProduct: Product) => {
     setProducts((prev) => [newProduct, ...prev]);
+    if (isSupabaseConfigured && supabase) {
+      void supabase.from('products').insert(mapProductToDbRow(newProduct));
+    }
     showToast('Producto publicado', `${newProduct.sku} · ${newProduct.title}`);
   };
 
@@ -765,6 +1335,15 @@ export default function App() {
     setProducts((prev) =>
       prev.map((p) => (p.sku === updatedProduct.sku ? updatedProduct : p))
     );
+    if (isSupabaseConfigured && supabase) {
+      void supabase
+        .from('products')
+        .update({
+          ...mapProductToDbRow(updatedProduct),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('sku', updatedProduct.sku);
+    }
     showToast('Producto actualizado', `${updatedProduct.sku} guardado correctamente.`);
     if (existing) {
       dispatchStockArrivalAlerts(updatedProduct, prevStock, updatedProduct.stock);
@@ -773,6 +1352,9 @@ export default function App() {
 
   const handleDeleteProduct = (sku: string) => {
     setProducts((prev) => prev.filter((p) => p.sku !== sku));
+    if (isSupabaseConfigured && supabase) {
+      void supabase.from('products').delete().eq('sku', sku);
+    }
     showToast('Producto eliminado del catálogo', sku, 'warning');
   };
 
@@ -828,6 +1410,18 @@ export default function App() {
     };
 
     setPushNotifications((prev) => [newNotif, ...prev]);
+    if (isSupabaseConfigured && supabase) {
+      void supabase.from('push_notifications').insert({
+        id: newNotif.id,
+        order_id: newNotif.orderId ?? null,
+        recipient_email: newNotif.recipientEmail,
+        status: newNotif.status,
+        title: newNotif.title,
+        body: newNotif.body,
+        created_at_label: newNotif.createdAt,
+        read: false,
+      });
+    }
     void showBrowserPushNotification({
       title: `CALIFORNIA · ${payload.title}`,
       body: payload.body,
@@ -850,6 +1444,9 @@ export default function App() {
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, status } : o))
     );
+    if (isSupabaseConfigured && supabase) {
+      void supabase.from('orders').update({ status }).eq('id', orderId);
+    }
     if (targetOrder) {
       dispatchPushForOrder(targetOrder, status);
     } else {
@@ -886,6 +1483,12 @@ export default function App() {
     if (!account.isSignedIn) return;
     const normalized = account.email.trim().toLowerCase();
     setPushPrefs((prev) => ({ ...prev, [normalized]: enabled }));
+    if (isSupabaseConfigured && supabase && authUserIdRef.current) {
+      void supabase
+        .from('profiles')
+        .update({ push_enabled: enabled })
+        .eq('id', authUserIdRef.current);
+    }
     showToast(
       enabled ? 'Notificaciones Push activadas' : 'Notificaciones Push pausadas',
       enabled
@@ -899,6 +1502,9 @@ export default function App() {
     setPushNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n))
     );
+    if (isSupabaseConfigured && supabase) {
+      void supabase.from('push_notifications').update({ read: true }).eq('id', id);
+    }
   };
 
   const handleMarkAllNotificationsRead = () => {
@@ -909,6 +1515,12 @@ export default function App() {
         n.recipientEmail.toLowerCase() === normalized ? { ...n, read: true } : n
       )
     );
+    if (isSupabaseConfigured && supabase) {
+      void supabase
+        .from('push_notifications')
+        .update({ read: true })
+        .ilike('recipient_email', normalized);
+    }
   };
 
   const handleClearUserNotifications = () => {
@@ -917,6 +1529,12 @@ export default function App() {
     setPushNotifications((prev) =>
       prev.filter((n) => n.recipientEmail.toLowerCase() !== normalized)
     );
+    if (isSupabaseConfigured && supabase) {
+      void supabase
+        .from('push_notifications')
+        .delete()
+        .ilike('recipient_email', normalized);
+    }
     showToast('Bandeja de notificaciones limpiada', undefined, 'info');
   };
 
@@ -1003,46 +1621,59 @@ export default function App() {
     [products, selectedProductSku]
   );
 
-  if (!account.isSignedIn && !guestAccess) {
-    return (
-      <>
-        <AuthGateScreen
-          onLogin={handleLoginAccount}
-          onRegister={handleRegisterAccount}
-          onContinueAsGuest={handleContinueAsGuest}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          totalProductsCount={products.length}
-          onShowToast={showToast}
-        />
-        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
-      </>
-    );
-  }
+  const routeFallback = (
+    <div className="min-h-[60vh] flex items-center justify-center p-12">
+      <div className="flex items-center gap-3 text-[14px] font-bold text-[#6844c7] dark:text-[#c4b0ff]">
+        <span className="w-5 h-5 rounded-full border-2 border-[#6844c7] border-t-transparent animate-spin" />
+        <span>Cargando módulo CALIFORNIA...</span>
+      </div>
+    </div>
+  );
 
-  if (activeRoute === 'admin') {
+  if (activeRoute === 'admin' && isAdmin) {
     return (
       <>
-        <AdminDashboardPage
-          products={products}
-          orders={orders}
-          registeredEmails={registeredEmails}
-          onUpdateStock={handleUpdateStock}
-          onCreateProduct={handleCreateProduct}
-          onUpdateProduct={handleUpdateProduct}
-          onDeleteProduct={handleDeleteProduct}
-          onUpdateOrderStatus={handleUpdateOrderStatus}
-          onNavigate={handleNavigate}
-          onShowToast={showToast}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          account={account}
-          onOpenAccount={() => handleOpenAccount('login')}
-        />
+        <RouteErrorBoundary>
+          <Suspense fallback={routeFallback}>
+            <AdminDashboardPage
+              products={products}
+              orders={orders}
+              registeredUsers={registeredUsers}
+              registeredEmails={registeredEmails}
+              reviews={reviews}
+              tickets={tickets}
+              onUpdateStock={handleUpdateStock}
+              onCreateProduct={handleCreateProduct}
+              onUpdateProduct={handleUpdateProduct}
+              onDeleteProduct={handleDeleteProduct}
+              onUpdateOrderStatus={handleUpdateOrderStatus}
+              onDeleteReview={handleDeleteReview}
+              onUpdateTicketStatus={handleUpdateTicketStatus}
+              onNavigate={handleNavigate}
+              onSyncDatabase={async () => {
+                const ok = await loadCatalogAndReviews();
+                if (authUserIdRef.current) {
+                  await hydrateUserFromSupabase(authUserIdRef.current);
+                }
+                return ok;
+              }}
+              onShowToast={showToast}
+              theme={theme}
+              onToggleTheme={handleToggleTheme}
+              account={account}
+              onOpenAccount={() => handleOpenAccount('login')}
+            />
+          </Suspense>
+        </RouteErrorBoundary>
         <AccountModal
           isOpen={isAccountOpen}
-          onClose={() => setIsAccountOpen(false)}
+          onClose={() => {
+            setIsAccountOpen(false);
+            setPasswordRecoveryMode(false);
+          }}
           initialAuthTab={accountAuthMode}
+          passwordRecoveryMode={passwordRecoveryMode}
+          onCancelRecovery={() => setPasswordRecoveryMode(false)}
           account={account}
           registeredUsers={registeredUsers}
           orders={userOrders}
@@ -1057,6 +1688,9 @@ export default function App() {
           onSaveAccount={handleSaveAccount}
           onLogin={handleLoginAccount}
           onRegister={handleRegisterAccount}
+          onResetPassword={handleResetPassword}
+          onUpdatePassword={handleUpdatePassword}
+          onGoogleSignIn={handleGoogleSignIn}
           onSignOut={handleSignOut}
           onOpenWishlist={() => setIsWishlistOpen(true)}
           onNavigate={handleNavigate}
@@ -1134,42 +1768,50 @@ export default function App() {
         )}
 
         {(activeRoute === 'catalogo' || activeRoute === 'ofertas') && (
-          <CatalogPage
-            products={products}
-            selectedCategory={selectedCategory}
-            onCategoryChange={setSelectedCategory}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            offersOnly={activeRoute === 'ofertas'}
-            stockAlerts={stockAlerts}
-            onToggleStockAlert={handleToggleStockAlert}
-            onAddToCart={(p) => handleAddToCart(p, 1)}
-            onSelectProduct={handleSelectProduct}
-            onNavigate={handleNavigate}
-          />
+          <RouteErrorBoundary>
+            <Suspense fallback={routeFallback}>
+              <CatalogPage
+                products={products}
+                selectedCategory={selectedCategory}
+                onCategoryChange={setSelectedCategory}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                offersOnly={activeRoute === 'ofertas'}
+                stockAlerts={stockAlerts}
+                onToggleStockAlert={handleToggleStockAlert}
+                onAddToCart={(p) => handleAddToCart(p, 1)}
+                onSelectProduct={handleSelectProduct}
+                onNavigate={handleNavigate}
+              />
+            </Suspense>
+          </RouteErrorBoundary>
         )}
 
         {activeRoute === 'detalle' && selectedProduct && (
-          <ProductCheckoutPage
-            product={selectedProduct}
-            allProducts={products}
-            cart={cart}
-            stockAlerts={stockAlerts}
-            onToggleStockAlert={handleToggleStockAlert}
-            onSelectProduct={handleSelectProduct}
-            onUpdateCartQty={handleUpdateCartQty}
-            onRemoveCartItem={handleRemoveCartItem}
-            onAddToCart={handleAddToCart}
-            onPlaceOrder={handlePlaceOrder}
-            onNavigate={handleNavigate}
-            onShowToast={showToast}
-            account={account}
-            onOpenAccount={handleOpenAccount}
-            reviews={reviews}
-            onAddReview={handleAddReview}
-            activeCouponCode={activeCouponCode}
-            onChangeCouponCode={setActiveCouponCode}
-          />
+          <RouteErrorBoundary>
+            <Suspense fallback={routeFallback}>
+              <ProductCheckoutPage
+                product={selectedProduct}
+                allProducts={products}
+                cart={cart}
+                stockAlerts={stockAlerts}
+                onToggleStockAlert={handleToggleStockAlert}
+                onSelectProduct={handleSelectProduct}
+                onUpdateCartQty={handleUpdateCartQty}
+                onRemoveCartItem={handleRemoveCartItem}
+                onAddToCart={handleAddToCart}
+                onPlaceOrder={handlePlaceOrder}
+                onNavigate={handleNavigate}
+                onShowToast={showToast}
+                account={account}
+                onOpenAccount={handleOpenAccount}
+                reviews={reviews}
+                onAddReview={handleAddReview}
+                activeCouponCode={activeCouponCode}
+                onChangeCouponCode={setActiveCouponCode}
+              />
+            </Suspense>
+          </RouteErrorBoundary>
         )}
       </main>
 
@@ -1201,8 +1843,13 @@ export default function App() {
 
       <AccountModal
         isOpen={isAccountOpen}
-        onClose={() => setIsAccountOpen(false)}
+        onClose={() => {
+          setIsAccountOpen(false);
+          setPasswordRecoveryMode(false);
+        }}
         initialAuthTab={accountAuthMode}
+        passwordRecoveryMode={passwordRecoveryMode}
+        onCancelRecovery={() => setPasswordRecoveryMode(false)}
         account={account}
         registeredUsers={registeredUsers}
         orders={userOrders}
@@ -1217,6 +1864,9 @@ export default function App() {
         onSaveAccount={handleSaveAccount}
         onLogin={handleLoginAccount}
         onRegister={handleRegisterAccount}
+        onResetPassword={handleResetPassword}
+        onUpdatePassword={handleUpdatePassword}
+        onGoogleSignIn={handleGoogleSignIn}
         onSignOut={handleSignOut}
         onOpenWishlist={() => setIsWishlistOpen(true)}
         onNavigate={handleNavigate}

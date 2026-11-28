@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Sparkles,
   Compass,
@@ -15,16 +15,17 @@ import {
   BookOpen,
   ShieldCheck,
   Headphones,
-  ShoppingBag,
   Tag,
   Copy,
   Bell,
   BellRing,
+  Layers,
 } from 'lucide-react';
 import { CartItem, CategoryKey, PageRoute, Product } from '../types';
 import { CATEGORY_CARDS, PROMO_BUNDLE_IMAGE } from '../data/catalog';
 import { CoverImage } from '../components/BrandLogo';
 import { PROMO_COUPONS, getPersonalizedRecommendations } from '../utils/recommendations';
+import { groupProductsBySeries, parseSeriesIdentity } from '../utils/seriesGrouping';
 import type { SupportTab } from '../components/SupportWidget';
 
 interface HomePageProps {
@@ -65,7 +66,28 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [popularFilter, setPopularFilter] = useState<'todos' | 'manga' | 'novelas' | 'comics' | 'literatura' | 'accesorios'>('todos');
   const [newsletterEmail, setNewsletterEmail] = useState('');
 
-  const popularProducts = products.filter((p) => p.isPopular);
+  const seriesMetaMap = useMemo(() => {
+    const groups = groupProductsBySeries(products);
+    const map = new Map<string, { name: string; count: number }>();
+    for (const g of groups) {
+      map.set(g.key, { name: g.name, count: g.volumes.length });
+    }
+    return map;
+  }, [products]);
+
+  const dedupeBySeries = (list: Product[]): Product[] => {
+    const seen = new Set<string>();
+    const out: Product[] = [];
+    for (const p of list) {
+      const { key } = parseSeriesIdentity(p);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(p);
+    }
+    return out;
+  };
+
+  const popularProducts = dedupeBySeries(products.filter((p) => p.isPopular));
 
   const filteredPopular = popularProducts
     .filter((p) => {
@@ -79,14 +101,26 @@ export const HomePage: React.FC<HomePageProps> = ({
     })
     .slice(0, 10);
 
-  const recentProducts = [
-    ...products.filter((p) => p.promoTag === 'Preventa Exclusiva').slice(0, 4),
-    ...products.filter((p) => p.promoTag === 'Volumen Actual').slice(0, 4),
-    ...products.filter((p) => p.category === 'accesorios' && p.isRecent).slice(0, 4),
+  const recentProducts = dedupeBySeries([
+    ...products.filter((p) => p.promoTag === 'Preventa Exclusiva').slice(0, 8),
+    ...products.filter((p) => p.promoTag === 'Volumen Actual').slice(0, 8),
+    ...products.filter((p) => p.category === 'accesorios' && p.isRecent).slice(0, 6),
     ...products.filter((p) => p.isRecent && p.promoTag !== 'Preventa Exclusiva' && p.promoTag !== 'Volumen Actual'),
-  ].slice(0, 12);
+  ]).slice(0, 12);
 
-  const personalizedRecs = getPersonalizedRecommendations(cart, wishlist, products, 4);
+  const personalizedRecs = (() => {
+    const raw = getPersonalizedRecommendations(cart, wishlist, products, 16);
+    const seen = new Set<string>();
+    const out: typeof raw = [];
+    for (const item of raw) {
+      const { key } = parseSeriesIdentity(item.product);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(item);
+      if (out.length >= 4) break;
+    }
+    return out;
+  })();
 
   const heroMain = products.find((p) => p.sku === 'MNG-001') || products[0];
   const heroBack = products.find((p) => p.sku === 'COM-002') || products[13];
@@ -110,7 +144,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="absolute -top-32 -left-32 w-96 h-96 bg-[#6844c7]/25 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -right-24 w-[32rem] h-[32rem] bg-[#e1596f]/15 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="max-w-7xl mx-auto px-6 lg:px-12 relative z-10">
+        <div className="max-w-screen-2xl mx-auto px-6 lg:px-12 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             {/* Left Column */}
             <div className="lg:col-span-7 flex flex-col space-y-6">
@@ -200,8 +234,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <span className="text-[10px] uppercase font-black text-[#e1596f] tracking-wider block">
                       Top Ventas Perú
                     </span>
-                    <p className="text-[16px] font-bold leading-snug">
-                      One Piece #1 (Edición Tankobon)
+                    <p className="text-[16px] font-bold leading-snug line-clamp-2">
+                      {heroMain.title}
                     </p>
                     <p className="text-[15px] font-bold text-[#e8ddff] tabular-nums">
                       S/. {heroMain.price.toFixed(2)}
@@ -259,7 +293,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 2. CATEGORIES BENTO GRID */}
-      <section className="max-w-7xl mx-auto px-6 lg:px-12 py-16 w-full" id="catalogo-seccion">
+      <section className="max-w-screen-2xl mx-auto px-6 lg:px-12 py-16 w-full" id="catalogo-seccion">
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
           <div>
             <div className="flex items-center gap-2 mb-2">
@@ -439,7 +473,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* 3. LOS MÁS POPULARES */}
       <section className="w-full py-16 bg-[#f5f3ef] dark:bg-[#120926] transition-colors" id="populares-seccion">
-        <div className="max-w-7xl mx-auto px-6 lg:px-12">
+        <div className="max-w-screen-2xl mx-auto px-6 lg:px-12">
           <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
             <div>
               <div className="flex items-center gap-1.5 mb-1.5 text-[#6844c7] dark:text-[#c4b0ff]">
@@ -487,6 +521,8 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
             {filteredPopular.map((product) => {
               const isFav = wishlist.includes(product.sku);
+              const seriesMeta = seriesMetaMap.get(parseSeriesIdentity(product).key);
+              const isMultiSeries = Boolean(seriesMeta && seriesMeta.count > 1);
               return (
                 <article
                   key={product.sku}
@@ -504,6 +540,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <div className="absolute top-2 left-2 flex flex-col gap-1 items-start">
+                        {isMultiSeries && seriesMeta && (
+                          <span className="bg-[#0b041d]/85 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-sm">
+                            <Layers className="w-2.5 h-2.5 text-[#c4b0ff]" />
+                            {seriesMeta.count} tomos
+                          </span>
+                        )}
                         {product.discountBadge && (
                           <span className="bg-[#FF7085] text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider shadow-sm">
                             {product.discountBadge}
@@ -550,7 +592,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         onClick={() => onSelectProduct(product)}
                         className="text-left text-[16px] text-[#0b041d] dark:text-white font-bold line-clamp-2 hover:text-[#6844c7] dark:hover:text-[#c4b0ff] transition-colors cursor-pointer"
                       >
-                        {product.shortTitle}
+                        {isMultiSeries && seriesMeta ? seriesMeta.name : product.shortTitle}
                       </button>
                     </div>
                   </div>
@@ -647,7 +689,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 4. RECIÉN LLEGADOS */}
-      <section className="max-w-7xl mx-auto px-6 lg:px-12 py-16 w-full" id="recientes-seccion">
+      <section className="max-w-screen-2xl mx-auto px-6 lg:px-12 py-16 w-full" id="recientes-seccion">
         <div className="flex items-center justify-between mb-8 gap-4">
           <div>
             <div className="flex items-center gap-1.5 mb-1 text-[#6844c7] dark:text-[#c4b0ff]">
@@ -674,7 +716,10 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {recentProducts.map((product) => (
+          {recentProducts.map((product) => {
+            const seriesMeta = seriesMetaMap.get(parseSeriesIdentity(product).key);
+            const isMultiSeries = Boolean(seriesMeta && seriesMeta.count > 1);
+            return (
             <article
               key={product.sku}
               className="bg-white dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] rounded-2xl p-4 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group"
@@ -686,12 +731,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 >
                   <CoverImage
                     src={product.image}
-                    alt={product.title}
-                    title={product.title}
+                    alt={isMultiSeries && seriesMeta ? seriesMeta.name : product.title}
+                    title={isMultiSeries && seriesMeta ? seriesMeta.name : product.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <span className="absolute top-2 left-2 bg-[#6844c7] text-white text-[11px] px-2.5 py-0.5 rounded-full font-bold">
-                    {product.sku === 'LIB-003'
+                    {isMultiSeries && seriesMeta
+                      ? `${seriesMeta.count} tomos`
+                      : product.sku === 'LIB-003'
                       ? 'Ed. Especial'
                       : product.sku === 'MNG-003'
                       ? 'Reimpresión'
@@ -706,7 +753,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   onClick={() => onSelectProduct(product)}
                   className="text-left text-[17px] text-[#0b041d] dark:text-white font-bold mt-1 hover:text-[#6844c7] dark:hover:text-[#c4b0ff] transition-colors cursor-pointer"
                 >
-                  {product.shortTitle}
+                  {isMultiSeries && seriesMeta ? seriesMeta.name : product.shortTitle}
                 </button>
                 <p
                   className={`text-[11px] font-semibold mt-1 ${
@@ -776,13 +823,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 )}
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       </section>
 
       {/* 5. SISTEMA DE RECOMENDACIÓN PERSONALIZADA */}
       <section className="w-full py-14 bg-[#f5f3ef] dark:bg-[#120926] transition-colors" id="recomendaciones-seccion">
-        <div className="max-w-7xl mx-auto px-6 lg:px-12">
+        <div className="max-w-screen-2xl mx-auto px-6 lg:px-12">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-8 gap-4">
             <div>
               <div className="flex items-center gap-1.5 mb-1 text-[#6844c7] dark:text-[#c4b0ff]">
@@ -867,14 +915,14 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 6. PROMOCIONES & CUPONES DE MARKETING */}
-      <section className="max-w-7xl mx-auto px-6 lg:px-12 py-12 w-full space-y-6">
+      <section className="max-w-screen-2xl mx-auto px-6 lg:px-12 py-12 w-full space-y-6">
         <div className="relative rounded-3xl overflow-hidden bg-[#241b36] dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] text-white shadow-2xl p-8 sm:p-12 lg:p-14 flex flex-col lg:flex-row items-center justify-between gap-8">
           <div className="absolute -right-20 -top-20 w-80 h-80 bg-[#e1596f]/25 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute left-1/3 bottom-0 w-96 h-96 bg-[#6844c7]/20 rounded-full blur-3xl pointer-events-none" />
 
           <div className="relative z-10 max-w-xl space-y-4">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FF7085] text-white text-[11px] font-black tracking-wider uppercase">
-              <PartyPopper className="w-3.5 h-3.5" /> Campaña Temporada Lectora 2025
+              <PartyPopper className="w-3.5 h-3.5" /> Campaña Temporada Lectora 2026
             </div>
             <h2 className="text-[32px] sm:text-[42px] font-black leading-tight text-white">
               Grandes historias, <br />
@@ -938,13 +986,14 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  navigator.clipboard?.writeText(coupon.code).catch(() => {});
                   onApplyCoupon(coupon.code);
-                  onShowToast(`Cupón ${coupon.code} seleccionado`, 'Se aplicará automáticamente en tu Checkout.');
+                  onShowToast(`Cupón ${coupon.code} copiado y activado`, 'Se aplicará automáticamente en tu Checkout.');
                 }}
                 className="px-3 py-1.5 rounded-lg bg-[#e8ddff] dark:bg-[#311f5e] hover:bg-[#6844c7] hover:text-white text-[#21005e] dark:text-[#e8ddff] text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0 cursor-pointer"
               >
                 <Copy className="w-3 h-3" />
-                <span>Aplicar</span>
+                <span>Copiar y usar</span>
               </button>
             </div>
           ))}
@@ -952,7 +1001,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 7. ¿POR QUÉ COMPRAR EN CALIFORNIA? + ATENCIÓN Y MODELO B2C */}
-      <section className="max-w-7xl mx-auto px-6 lg:px-12 py-12 w-full">
+      <section className="max-w-screen-2xl mx-auto px-6 lg:px-12 py-12 w-full">
         <div className="text-center max-w-2xl mx-auto mb-10">
           <span className="text-[11px] uppercase tracking-wider text-[#6844c7] dark:text-[#c4b0ff] font-black">
             Comercio Electrónico B2C Omnicanal
@@ -1024,7 +1073,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 7. NEWSLETTER */}
-      <section className="max-w-7xl mx-auto px-6 lg:px-12 pb-16 w-full">
+      <section className="max-w-screen-2xl mx-auto px-6 lg:px-12 pb-16 w-full">
         <form
           onSubmit={handleSubscribe}
           className="bg-[#efeeea] dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] rounded-3xl p-8 lg:p-12 flex flex-col lg:flex-row items-center justify-between gap-6"
@@ -1054,23 +1103,6 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </form>
       </section>
-
-      {/* Floating Quick Cart Trigger */}
-      <div className="fixed bottom-6 left-6 z-30">
-        <button
-          type="button"
-          onClick={onOpenCart}
-          className="flex items-center gap-2 px-4 py-3 rounded-full bg-[#0b041d] dark:bg-[#241b36] border border-transparent dark:border-[#6844c7]/40 text-white shadow-xl hover:bg-[#6844c7] transition-all cursor-pointer"
-        >
-          <ShoppingBag className="w-4 h-4 text-[#e8ddff]" />
-          <span className="text-[13px] font-bold hidden sm:inline">
-            Bolsa de Lectura
-          </span>
-          <span className="px-2 py-0.5 rounded-full bg-[#6844c7] text-white text-xs font-bold tabular-nums">
-            {cartCount}
-          </span>
-        </button>
-      </div>
     </div>
   );
 };

@@ -23,7 +23,7 @@ interface StoreFooterProps {
 export const StoreFooter: React.FC<StoreFooterProps> = ({ onNavigate, onOpenSupport }) => {
   return (
     <footer className="w-full bg-[#f5f3ef] dark:bg-[#120926] mt-10 border-t border-[#e4e2de]/60 dark:border-[#241b36] transition-colors">
-      <div className="max-w-7xl mx-auto px-6 lg:px-12 py-12">
+      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-12 py-12">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
           {/* Column 1: Brand */}
           <div className="space-y-4">
@@ -196,7 +196,7 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ onNavigate, onOpenSupp
         <div className="pt-8 mt-4 border-t border-[#e4e2de] dark:border-[#241b36] flex flex-col md:flex-row items-center justify-between gap-4 text-[13px] font-semibold text-[#49454d] dark:text-[#cec0e4]">
           <div className="flex items-center gap-2">
             <BadgeCheck className="w-4 h-4 text-[#6844c7] dark:text-[#9c7afe]" />
-            <span>Copyright © CALIFORNIA 2025. Todos los derechos reservados.</span>
+            <span>Copyright © CALIFORNIA 2026. Todos los derechos reservados.</span>
           </div>
           <div className="flex items-center gap-4">
             <span>

@@ -22,21 +22,48 @@ import {
   Moon,
   FileDown,
   Bell,
+  Users,
+  MessageSquare,
+  ChevronDown,
+  ChevronRight,
+  ChevronLeft,
 } from 'lucide-react';
-import { CategoryKey, Order, OrderStatus, PageRoute, Product, UserAccount } from '../types';
+import {
+  CategoryKey,
+  Order,
+  OrderStatus,
+  PageRoute,
+  Product,
+  ProductReview,
+  StoredUserAccount,
+  SupportTicket,
+  UserAccount,
+} from '../types';
 import { BrandLogo, CoverImage, AvatarImage } from '../components/BrandLogo';
+import { AdminAnalyticsSection } from '../components/AdminAnalyticsSection';
+import {
+  AdminCustomersSection,
+  AdminSupportReviewsSection,
+} from '../components/AdminCommunitySection';
+import { groupProductsBySeries } from '../utils/seriesGrouping';
 import { downloadAdminInventoryPdf, downloadOrderReceiptPdf } from '../utils/pdfReceipt';
 
 interface AdminDashboardPageProps {
   products: Product[];
   orders: Order[];
+  registeredUsers?: StoredUserAccount[];
   registeredEmails?: string[];
+  reviews?: ProductReview[];
+  tickets?: SupportTicket[];
   onUpdateStock: (sku: string, newStock: number) => void;
   onCreateProduct: (product: Product) => void;
   onUpdateProduct: (product: Product) => void;
   onDeleteProduct: (sku: string) => void;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  onDeleteReview?: (reviewId: string) => void;
+  onUpdateTicketStatus?: (ticketId: string, status: SupportTicket['status']) => void;
   onNavigate: (route: PageRoute, category?: CategoryKey | 'all') => void;
+  onSyncDatabase?: () => Promise<boolean>;
   onShowToast: (title: string, subtitle?: string, variant?: 'success' | 'info' | 'warning') => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
@@ -44,7 +71,7 @@ interface AdminDashboardPageProps {
   onOpenAccount: () => void;
 }
 
-type AdminTab = 'inventory' | 'orders' | 'analytics';
+type AdminTab = 'inventory' | 'orders' | 'analytics' | 'customers' | 'support';
 
 const CATEGORY_LABELS: Record<CategoryKey, string> = {
   mangas: 'Manga',
@@ -64,23 +91,34 @@ const STATUS_BADGE: Record<OrderStatus, { label: string; classes: string }> = {
 export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   products,
   orders,
+  registeredUsers = [],
   registeredEmails = [],
+  reviews = [],
+  tickets = [],
   onUpdateStock,
   onCreateProduct,
   onUpdateProduct,
   onDeleteProduct,
   onUpdateOrderStatus,
+  onDeleteReview,
+  onUpdateTicketStatus,
   onNavigate,
+  onSyncDatabase,
   onShowToast,
   theme,
   onToggleTheme,
   account,
   onOpenAccount,
 }) => {
-  const [activeTab, setActiveTab] = useState<AdminTab>('inventory');
+  const [activeTab, setActiveTab] = useState<AdminTab>('analytics');
   const [adminSearch, setAdminSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<CategoryKey | 'all'>('all');
+  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out' | 'promo'>('all');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<OrderStatus | 'all'>('all');
+  const [inventoryPage, setInventoryPage] = useState(1);
+  const [expandedSeriesKeys, setExpandedSeriesKeys] = useState<Record<string, boolean>>({});
   const [isSyncing, setIsSyncing] = useState(false);
+  const INVENTORY_PAGE_SIZE = 25;
 
   const [stockTarget, setStockTarget] = useState<Product | null>(null);
   const [stockValue, setStockValue] = useState(0);
@@ -123,14 +161,75 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     const q = adminSearch.trim().toLowerCase();
     return products.filter((p) => {
       const matchCat = categoryFilter === 'all' || p.category === categoryFilter;
+      const matchStock =
+        stockFilter === 'all' ||
+        (stockFilter === 'low' && p.stock > 0 && p.stock <= 4) ||
+        (stockFilter === 'out' && p.stock === 0) ||
+        (stockFilter === 'promo' && Boolean(p.discountBadge || p.prevPrice));
       const matchQ =
         !q ||
         p.title.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.author.toLowerCase().includes(q);
-      return matchCat && matchQ;
+      return matchCat && matchStock && matchQ;
     });
-  }, [products, adminSearch, categoryFilter]);
+  }, [products, adminSearch, categoryFilter, stockFilter]);
+
+  const groupedInventory = useMemo(
+    () => groupProductsBySeries(filteredProducts),
+    [filteredProducts]
+  );
+
+  const inventoryTotalPages = Math.max(
+    1,
+    Math.ceil(groupedInventory.length / INVENTORY_PAGE_SIZE)
+  );
+  const safeInventoryPage = Math.min(inventoryPage, inventoryTotalPages);
+  const paginatedInventory = useMemo(() => {
+    const start = (safeInventoryPage - 1) * INVENTORY_PAGE_SIZE;
+    return groupedInventory.slice(start, start + INVENTORY_PAGE_SIZE);
+  }, [groupedInventory, safeInventoryPage]);
+
+  const toggleSeriesExpand = (seriesKey: string) => {
+    setExpandedSeriesKeys((prev) => ({ ...prev, [seriesKey]: !prev[seriesKey] }));
+  };
+
+  const filteredOrders = useMemo(() => {
+    if (orderStatusFilter === 'all') return orders;
+    return orders.filter((o) => o.status === orderStatusFilter);
+  }, [orders, orderStatusFilter]);
+
+  const adminNavItems: {
+    id: AdminTab;
+    label: string;
+    shortLabel: string;
+    icon: React.FC<{ className?: string }>;
+    badge?: number;
+  }[] = [
+    { id: 'analytics', label: 'Estadísticas & Ingresos', shortLabel: 'Métricas', icon: BarChart3 },
+    { id: 'inventory', label: 'Inventario & Stock', shortLabel: 'Inventario', icon: Package },
+    {
+      id: 'orders',
+      label: 'Pedidos & Ventas',
+      shortLabel: 'Pedidos',
+      icon: ShoppingBag,
+      badge: orders.length,
+    },
+    {
+      id: 'customers',
+      label: 'Clientes & Usuarios',
+      shortLabel: 'Clientes',
+      icon: Users,
+      badge: registeredUsers.length,
+    },
+    {
+      id: 'support',
+      label: 'Soporte & Reseñas',
+      shortLabel: 'Soporte',
+      icon: MessageSquare,
+      badge: tickets.length,
+    },
+  ];
 
   const categoryBreakdown = useMemo(() => {
     const keys: CategoryKey[] = ['mangas', 'novelas-ligeras', 'libros', 'comics', 'accesorios'];
@@ -148,12 +247,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     });
   }, [products]);
 
-  const handleSyncDatabase = () => {
+  const handleSyncDatabase = async () => {
     setIsSyncing(true);
-    setTimeout(() => {
+    try {
+      if (onSyncDatabase) {
+        await onSyncDatabase();
+      }
+      onShowToast('Base de datos CALIFORNIA sincronizada', 'Catálogo, reseñas y pedidos actualizados desde Supabase.');
+    } finally {
       setIsSyncing(false);
-      onShowToast('Base de datos CALIFORNIA sincronizada', 'Inventario y pedidos actualizados en tiempo real.');
-    }, 650);
+    }
   };
 
   const openNewProductModal = () => {
@@ -217,8 +320,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         comics: 'COM',
         accesorios: 'ACC',
       };
-      const nextNum = String(products.length + 1).padStart(3, '0');
-      const sku = `${prefixMap[formCategory]}-${nextNum}`;
+      const existingSkus = new Set(products.map((p) => p.sku));
+      let counter = products.length + 1;
+      let sku = `${prefixMap[formCategory]}-${String(counter).padStart(3, '0')}`;
+      while (existingSkus.has(sku)) {
+        counter += 1;
+        sku = `${prefixMap[formCategory]}-${String(counter).padStart(3, '0')}`;
+      }
       const newProduct: Product = {
         id: sku.toLowerCase(),
         sku,
@@ -272,55 +380,38 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           </div>
 
           <nav className="space-y-1.5">
-            <button
-              type="button"
-              onClick={() => setActiveTab('inventory')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-bold transition-all cursor-pointer ${
-                activeTab === 'inventory'
-                  ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white shadow-sm'
-                  : 'text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] dark:hover:bg-[#241b36] hover:text-[#0b041d] dark:hover:text-white'
-              }`}
-            >
-              <Package className="w-4 h-4" />
-              <span>Inventario &amp; Stock</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('orders')}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[13px] font-bold transition-all cursor-pointer ${
-                activeTab === 'orders'
-                  ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white shadow-sm'
-                  : 'text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] dark:hover:bg-[#241b36] hover:text-[#0b041d] dark:hover:text-white'
-              }`}
-            >
-              <span className="flex items-center gap-3">
-                <ShoppingBag className="w-4 h-4" />
-                <span>Pedidos &amp; Ventas</span>
-              </span>
-              <span
-                className={`text-[10px] px-2 py-0.5 rounded-full tabular-nums ${
-                  activeTab === 'orders'
-                    ? 'bg-[#6844c7] dark:bg-[#241b36] text-white'
-                    : 'bg-[#e8ddff] dark:bg-[#311f5e] text-[#310082] dark:text-[#e8ddff]'
-                }`}
-              >
-                {orders.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('analytics')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-bold transition-all cursor-pointer ${
-                activeTab === 'analytics'
-                  ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white shadow-sm'
-                  : 'text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] dark:hover:bg-[#241b36] hover:text-[#0b041d] dark:hover:text-white'
-              }`}
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>Métricas &amp; Categorías</span>
-            </button>
+            {adminNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[13px] font-bold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white shadow-sm'
+                      : 'text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] dark:hover:bg-[#241b36] hover:text-[#0b041d] dark:hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon className="w-4 h-4" />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge !== undefined && (
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-full tabular-nums ${
+                        isActive
+                          ? 'bg-[#6844c7] dark:bg-[#241b36] text-white'
+                          : 'bg-[#e8ddff] dark:bg-[#311f5e] text-[#310082] dark:text-[#e8ddff]'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
 
             <div className="pt-3 border-t border-[#efeeea] dark:border-[#2d214a]">
               <button
@@ -329,7 +420,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-bold text-[#6844c7] dark:text-[#c4b0ff] hover:bg-[#e8ddff]/50 dark:hover:bg-[#241b36] transition-all cursor-pointer"
               >
                 <Store className="w-4 h-4" />
-                <span>Volver a Tienda</span>
+                <span>Vista Previa Tienda</span>
               </button>
             </div>
           </nav>
@@ -369,7 +460,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </h1>
             <span className="hidden sm:inline-flex items-center gap-1.5 bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold px-2.5 py-0.5 rounded-full">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-              Producción Demo
+              En línea · Supabase
             </span>
           </div>
 
@@ -390,9 +481,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </span>
             </button>
 
-            <span className="hidden md:inline-block bg-[#f5f3ef] dark:bg-[#1d1338] text-[#49454d] dark:text-[#cec0e4] text-[12px] font-bold px-3 py-1.5 rounded-lg tabular-nums">
-              Tipo de cambio: <strong className="text-[#0b041d] dark:text-white">S/. 3.75</strong>
-            </span>
             <button
               type="button"
               onClick={() => onNavigate('inicio')}
@@ -406,42 +494,27 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
         {/* Mobile Admin Tab Switcher */}
         <div className="lg:hidden bg-white dark:bg-[#140b29] border-b border-[#efeeea] dark:border-[#2d214a] px-4 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setActiveTab('inventory')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'inventory'
-                ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white'
-                : 'bg-[#f5f3ef] dark:bg-[#1d1338] text-[#49454d] dark:text-[#cec0e4]'
-            }`}
-          >
-            <Package className="w-3.5 h-3.5" />
-            <span>Inventario</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('orders')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'orders'
-                ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white'
-                : 'bg-[#f5f3ef] dark:bg-[#1d1338] text-[#49454d] dark:text-[#cec0e4]'
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>Pedidos ({orders.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('analytics')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'analytics'
-                ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white'
-                : 'bg-[#f5f3ef] dark:bg-[#1d1338] text-[#49454d] dark:text-[#cec0e4]'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>Métricas</span>
-          </button>
+          {adminNavItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`px-3 py-1.5 rounded-lg text-[12px] font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === item.id
+                    ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white'
+                    : 'bg-[#f5f3ef] dark:bg-[#1d1338] text-[#49454d] dark:text-[#cec0e4]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>
+                  {item.shortLabel}
+                  {item.badge !== undefined ? ` (${item.badge})` : ''}
+                </span>
+              </button>
+            );
+          })}
           <button
             type="button"
             onClick={onOpenAccount}
@@ -457,7 +530,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           </button>
         </div>
 
-        <main className="p-4 sm:p-8 space-y-6 max-w-7xl w-full mx-auto">
+        <main className="p-4 sm:p-8 space-y-6 max-w-screen-2xl w-full mx-auto">
           {/* CALIFORNIA Admin Gradient Banner */}
           <section className="rounded-2xl bg-gradient-to-r from-[#241b36] via-[#311f5e] to-[#6844c7] text-white p-6 sm:p-7 shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-5">
             <div className="space-y-1.5">
@@ -475,8 +548,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  downloadAdminInventoryPdf(products, orders);
-                  onShowToast('Reporte PDF descargado', 'Reporte-CALIFORNIA-Peru.pdf');
+                  downloadAdminInventoryPdf(filteredProducts, orders);
+                  onShowToast('Reporte PDF descargado', `Reporte-CALIFORNIA-Peru.pdf (${filteredProducts.length} SKUs)`);
                 }}
                 className="px-4 py-2.5 rounded-xl bg-white text-[#0b041d] hover:bg-[#e8ddff] text-[13px] font-bold flex items-center gap-2 transition-colors cursor-pointer shadow-sm"
               >
@@ -579,45 +652,30 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
           {/* Tab Switcher */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab('inventory')}
-              className={`px-4 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
-                activeTab === 'inventory'
-                  ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white shadow-sm'
-                  : 'bg-white dark:bg-[#170e2e] text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] dark:hover:bg-[#241b36]'
-              }`}
-            >
-              <Package className="w-4 h-4" />
-              <span>Gestión de Inventario &amp; Stock</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('orders')}
-              className={`px-4 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
-                activeTab === 'orders'
-                  ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white shadow-sm'
-                  : 'bg-white dark:bg-[#170e2e] text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] dark:hover:bg-[#241b36]'
-              }`}
-            >
-              <ShoppingBag className="w-4 h-4" />
-              <span>Gestión de Pedidos &amp; Ventas</span>
-              <span className="bg-[#6844c7] dark:bg-[#241b36] text-white text-[10px] px-2 py-0.5 rounded-full tabular-nums">
-                {orders.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('analytics')}
-              className={`px-4 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
-                activeTab === 'analytics'
-                  ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white shadow-sm'
-                  : 'bg-white dark:bg-[#170e2e] text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] dark:hover:bg-[#241b36]'
-              }`}
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>Métricas &amp; Categorías</span>
-            </button>
+            {adminNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`px-4 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
+                    isActive
+                      ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white shadow-sm'
+                      : 'bg-white dark:bg-[#170e2e] text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] dark:hover:bg-[#241b36]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{item.label}</span>
+                  {item.badge !== undefined && (
+                    <span className="bg-[#6844c7] dark:bg-[#241b36] text-white text-[10px] px-2 py-0.5 rounded-full tabular-nums">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           {/* TAB 1: INVENTORY & STOCK CRUD */}
@@ -651,6 +709,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <option value="accesorios">Accesorios</option>
                   </select>
 
+                  <select
+                    value={stockFilter}
+                    onChange={(e) =>
+                      setStockFilter(e.target.value as 'all' | 'low' | 'out' | 'promo')
+                    }
+                    className="bg-[#f5f3ef] dark:bg-[#0b041d] text-[12px] font-bold text-[#0b041d] dark:text-white border border-transparent dark:border-[#2d214a] px-3.5 py-2.5 rounded-xl cursor-pointer focus:outline-none"
+                  >
+                    <option value="all">Todo el stock</option>
+                    <option value="low">Stock crítico (≤ 4 u.)</option>
+                    <option value="out">Agotados (0 u.)</option>
+                    <option value="promo">Con descuento / oferta</option>
+                  </select>
+
                   <button
                     type="button"
                     onClick={openNewProductModal}
@@ -675,94 +746,280 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#efeeea] dark:divide-[#2d214a] text-[13px]">
-                    {filteredProducts.map((p) => {
-                      const isOut = p.stock === 0;
-                      const isLow = p.stock > 0 && p.stock <= 4;
+                    {paginatedInventory.map((group) => {
+                      const isMulti = group.volumes.length > 1;
+                      const isExpanded = Boolean(expandedSeriesKeys[group.key]);
+                      const singleProduct = group.representative;
+                      const isOut = isMulti
+                        ? group.totalStock === 0
+                        : singleProduct.stock === 0;
+                      const isLow = isMulti
+                        ? group.outOfStockCount > 0 || group.lowStockCount > 0
+                        : singleProduct.stock > 0 && singleProduct.stock <= 4;
+
                       return (
-                        <tr
-                          key={p.sku}
-                          className="hover:bg-[#fbf9f5] dark:hover:bg-[#1e133b] transition-colors"
-                        >
-                          <td className="py-3.5 px-5">
-                            <div className="flex items-center gap-3">
-                              <div className="w-10 h-13 rounded-lg overflow-hidden bg-[#efeeea] dark:bg-[#241b36] shrink-0">
-                                <CoverImage
-                                  src={p.image}
-                                  alt={p.title}
-                                  title={p.title}
-                                />
+                        <React.Fragment key={group.key}>
+                          <tr
+                            onClick={() => {
+                              if (isMulti) toggleSeriesExpand(group.key);
+                            }}
+                            className={`hover:bg-[#fbf9f5] dark:hover:bg-[#1e133b] transition-colors ${
+                              isMulti ? 'cursor-pointer' : ''
+                            }`}
+                          >
+                            <td className="py-3.5 px-5">
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-13 rounded-lg overflow-hidden bg-[#efeeea] dark:bg-[#241b36] shrink-0">
+                                  <CoverImage
+                                    src={singleProduct.image}
+                                    alt={group.name}
+                                    title={group.name}
+                                  />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-bold text-[#0b041d] dark:text-white truncate max-w-xs">
+                                      {group.name}
+                                    </span>
+                                    {isMulti && (
+                                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#e8ddff] dark:bg-[#311f5e] text-[#310082] dark:text-[#e8ddff] tabular-nums">
+                                        {group.volumes.length} tomos
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4] font-mono">
+                                    {isMulti
+                                      ? `${group.author} · ${group.volumes.length} SKUs agrupados`
+                                      : `${singleProduct.sku} • ${singleProduct.author}`}
+                                  </span>
+                                </div>
                               </div>
-                              <div className="min-w-0">
-                                <span className="font-bold text-[#0b041d] dark:text-white block truncate max-w-xs">
-                                  {p.title}
-                                </span>
-                                <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4] font-mono">
-                                  {p.sku} • {p.author}
-                                </span>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <span className="bg-[#efeeea] dark:bg-[#241b36] text-[#0b041d] dark:text-[#e8ddff] text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap">
-                              {p.categoryLabel}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 font-extrabold text-[#0b041d] dark:text-white tabular-nums whitespace-nowrap">
-                            S/. {p.price.toFixed(2)}
-                          </td>
-                          <td className="py-3.5 px-4 font-bold text-[#0b041d] dark:text-white tabular-nums">
-                            {p.stock} u.
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <span
-                              className={`text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
-                                isOut
-                                  ? 'bg-[#ffdadc] text-[#400010]'
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span className="bg-[#efeeea] dark:bg-[#241b36] text-[#0b041d] dark:text-[#e8ddff] text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap">
+                                {group.categoryLabel}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 font-extrabold text-[#0b041d] dark:text-white tabular-nums whitespace-nowrap">
+                              {isMulti && group.minPrice !== group.maxPrice
+                                ? `S/. ${group.minPrice.toFixed(2)} – ${group.maxPrice.toFixed(2)}`
+                                : `S/. ${group.minPrice.toFixed(2)}`}
+                            </td>
+                            <td className="py-3.5 px-4 font-bold text-[#0b041d] dark:text-white tabular-nums">
+                              {group.totalStock} u.
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span
+                                className={`text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
+                                  isOut
+                                    ? 'bg-[#ffdadc] text-[#400010]'
+                                    : isLow
+                                    ? 'bg-amber-100 text-amber-900'
+                                    : 'bg-emerald-100 text-emerald-800'
+                                }`}
+                              >
+                                {isMulti
+                                  ? isOut
+                                    ? 'Obra Agotada'
+                                    : group.outOfStockCount > 0
+                                    ? `${group.outOfStockCount} tomos agotados`
+                                    : group.lowStockCount > 0
+                                    ? `${group.lowStockCount} tomos bajos`
+                                    : 'Todos Óptimos'
+                                  : isOut
+                                  ? 'Agotado'
                                   : isLow
-                                  ? 'bg-amber-100 text-amber-900'
-                                  : 'bg-emerald-100 text-emerald-800'
-                              }`}
+                                  ? 'Stock Bajo'
+                                  : 'Óptimo'}
+                              </span>
+                            </td>
+                            <td
+                              className="py-3.5 px-5 text-right whitespace-nowrap"
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              {isOut ? 'Agotado' : isLow ? 'Stock Bajo' : 'Óptimo'}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setStockTarget(p);
-                                  setStockValue(p.stock);
-                                }}
-                                title="Ajustar Unidades"
-                                className="px-2.5 py-1.5 rounded-lg bg-[#e8ddff] dark:bg-[#311f5e] hover:bg-[#6844c7] text-[#310082] dark:text-[#e8ddff] hover:text-white text-[11px] font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <Sliders className="w-3.5 h-3.5" />
-                                <span>Stock</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openEditProductModal(p)}
-                                title="Editar Producto"
-                                className="p-1.5 rounded-lg bg-[#efeeea] dark:bg-[#241b36] hover:bg-[#e4e2de] dark:hover:bg-[#31244a] text-[#0b041d] dark:text-white cursor-pointer"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onDeleteProduct(p.sku)}
-                                title="Eliminar SKU"
-                                className="p-1.5 rounded-lg bg-[#efeeea] dark:bg-[#241b36] hover:bg-[#ffdad6] text-[#49454d] dark:text-[#cec0e4] hover:text-[#ba1a1a] cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
+                              {isMulti ? (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleSeriesExpand(group.key)}
+                                  className="px-3 py-1.5 rounded-lg bg-[#e8ddff] dark:bg-[#311f5e] hover:bg-[#6844c7] text-[#310082] dark:text-[#e8ddff] hover:text-white text-[11px] font-bold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  {isExpanded ? (
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <ChevronRight className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>
+                                    {isExpanded
+                                      ? 'Ocultar tomos'
+                                      : `Ver tomos (${group.volumes.length})`}
+                                  </span>
+                                </button>
+                              ) : (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setStockTarget(singleProduct);
+                                      setStockValue(singleProduct.stock);
+                                    }}
+                                    title="Ajustar Unidades"
+                                    className="px-2.5 py-1.5 rounded-lg bg-[#e8ddff] dark:bg-[#311f5e] hover:bg-[#6844c7] text-[#310082] dark:text-[#e8ddff] hover:text-white text-[11px] font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Sliders className="w-3.5 h-3.5" />
+                                    <span>Stock</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditProductModal(singleProduct)}
+                                    title="Editar Producto"
+                                    className="p-1.5 rounded-lg bg-[#efeeea] dark:bg-[#241b36] hover:bg-[#e4e2de] dark:hover:bg-[#31244a] text-[#0b041d] dark:text-white cursor-pointer"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteProduct(singleProduct.sku)}
+                                    title="Eliminar SKU"
+                                    className="p-1.5 rounded-lg bg-[#efeeea] dark:bg-[#241b36] hover:bg-[#ffdad6] text-[#49454d] dark:text-[#cec0e4] hover:text-[#ba1a1a] cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+
+                          {isMulti &&
+                            isExpanded &&
+                            group.volumes.map(({ product: vol, volumeLabel }) => {
+                              const volOut = vol.stock === 0;
+                              const volLow = vol.stock > 0 && vol.stock <= 4;
+                              return (
+                                <tr
+                                  key={vol.sku}
+                                  className="bg-[#fbf9f5]/80 dark:bg-[#120926]/80 hover:bg-[#f5f3ef] dark:hover:bg-[#1e133b]"
+                                >
+                                  <td className="py-2.5 pl-12 pr-5">
+                                    <div className="flex items-center gap-2.5">
+                                      <div className="w-8 h-11 rounded overflow-hidden bg-[#efeeea] dark:bg-[#241b36] shrink-0">
+                                        <CoverImage
+                                          src={vol.image}
+                                          alt={vol.title}
+                                          title={vol.title}
+                                        />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <span className="font-bold text-[12px] text-[#0b041d] dark:text-white block truncate max-w-xs">
+                                          {volumeLabel} · {vol.shortTitle}
+                                        </span>
+                                        <span className="text-[10px] text-[#49454d] dark:text-[#cec0e4] font-mono">
+                                          SKU: {vol.sku}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-4 text-[11px] font-semibold text-[#6844c7] dark:text-[#c4b0ff]">
+                                    {volumeLabel}
+                                  </td>
+                                  <td className="py-2.5 px-4 font-bold text-[12px] text-[#0b041d] dark:text-white tabular-nums">
+                                    S/. {vol.price.toFixed(2)}
+                                  </td>
+                                  <td className="py-2.5 px-4 font-bold text-[12px] text-[#0b041d] dark:text-white tabular-nums">
+                                    {vol.stock} u.
+                                  </td>
+                                  <td className="py-2.5 px-4">
+                                    <span
+                                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                        volOut
+                                          ? 'bg-[#ffdadc] text-[#400010]'
+                                          : volLow
+                                          ? 'bg-amber-100 text-amber-900'
+                                          : 'bg-emerald-100 text-emerald-800'
+                                      }`}
+                                    >
+                                      {volOut ? 'Agotado' : volLow ? 'Stock Bajo' : 'Óptimo'}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-5 text-right whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setStockTarget(vol);
+                                          setStockValue(vol.stock);
+                                        }}
+                                        title="Ajustar Unidades"
+                                        className="px-2 py-1 rounded-lg bg-[#e8ddff] dark:bg-[#311f5e] hover:bg-[#6844c7] text-[#310082] dark:text-[#e8ddff] hover:text-white text-[11px] font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <Sliders className="w-3 h-3" />
+                                        <span>Stock</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditProductModal(vol)}
+                                        title="Editar Producto"
+                                        className="p-1.5 rounded-lg bg-[#efeeea] dark:bg-[#241b36] hover:bg-[#e4e2de] dark:hover:bg-[#31244a] text-[#0b041d] dark:text-white cursor-pointer"
+                                      >
+                                        <Edit3 className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => onDeleteProduct(vol.sku)}
+                                        title="Eliminar SKU"
+                                        className="p-1.5 rounded-lg bg-[#efeeea] dark:bg-[#241b36] hover:bg-[#ffdad6] text-[#49454d] dark:text-[#cec0e4] hover:text-[#ba1a1a] cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                        </React.Fragment>
                       );
                     })}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Inventory Pagination Bar */}
+              <div className="p-4 border-t border-[#efeeea] dark:border-[#2d214a] flex flex-col sm:flex-row items-center justify-between gap-3">
+                <span className="text-[12px] font-semibold text-[#49454d] dark:text-[#cec0e4] tabular-nums">
+                  Mostrando{' '}
+                  <strong className="text-[#0b041d] dark:text-white">
+                    {groupedInventory.length === 0
+                      ? 0
+                      : (safeInventoryPage - 1) * INVENTORY_PAGE_SIZE + 1}{' '}
+                    - {Math.min(safeInventoryPage * INVENTORY_PAGE_SIZE, groupedInventory.length)}
+                  </strong>{' '}
+                  de <strong className="text-[#0b041d] dark:text-white">{groupedInventory.length}</strong>{' '}
+                  obras ({filteredProducts.length} tomos/SKUs)
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeInventoryPage <= 1}
+                    onClick={() => setInventoryPage((p) => Math.max(1, p - 1))}
+                    aria-label="Página anterior de inventario"
+                    className="p-2 rounded-lg bg-[#f5f3ef] dark:bg-[#1d1338] text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="px-3 text-[12px] font-bold text-[#0b041d] dark:text-white tabular-nums">
+                    Página {safeInventoryPage} / {inventoryTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeInventoryPage >= inventoryTotalPages}
+                    onClick={() =>
+                      setInventoryPage((p) => Math.min(inventoryTotalPages, p + 1))
+                    }
+                    aria-label="Página siguiente de inventario"
+                    className="p-2 rounded-lg bg-[#f5f3ef] dark:bg-[#1d1338] text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </section>
           )}
@@ -770,7 +1027,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           {/* TAB 2: ORDERS & SALES */}
           {activeTab === 'orders' && (
             <section className="bg-white dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] rounded-2xl shadow-sm overflow-hidden">
-              <div className="p-5 border-b border-[#efeeea] dark:border-[#2d214a] flex items-center justify-between gap-4">
+              <div className="p-5 border-b border-[#efeeea] dark:border-[#2d214a] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-[17px] font-bold text-[#0b041d] dark:text-white">
                     Registro de Pedidos y Comprobantes SUNAT
@@ -779,9 +1036,24 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     Actualiza el estado logístico en tiempo real para cada orden recibida desde el Checkout.
                   </p>
                 </div>
-                <span className="bg-[#e8ddff] dark:bg-[#311f5e] text-[#310082] dark:text-[#e8ddff] text-[12px] font-bold px-3 py-1 rounded-full tabular-nums shrink-0">
-                  Total: S/. {totalRevenue.toFixed(2)}
-                </span>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <select
+                    value={orderStatusFilter}
+                    onChange={(e) =>
+                      setOrderStatusFilter(e.target.value as OrderStatus | 'all')
+                    }
+                    className="bg-[#f5f3ef] dark:bg-[#0b041d] text-[12px] font-bold text-[#0b041d] dark:text-white border border-transparent dark:border-[#2d214a] px-3 py-1.5 rounded-xl cursor-pointer focus:outline-none"
+                  >
+                    <option value="all">Todos los estados ({orders.length})</option>
+                    <option value="pendiente">Pendiente</option>
+                    <option value="preparacion">Preparado</option>
+                    <option value="enviado">Enviado</option>
+                    <option value="completado">Entregado</option>
+                  </select>
+                  <span className="bg-[#e8ddff] dark:bg-[#311f5e] text-[#310082] dark:text-[#e8ddff] text-[12px] font-bold px-3 py-1 rounded-full tabular-nums shrink-0">
+                    Total: S/. {totalRevenue.toFixed(2)}
+                  </span>
+                </div>
               </div>
 
               <div className="overflow-x-auto">
@@ -798,7 +1070,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#efeeea] dark:divide-[#2d214a] text-[13px]">
-                    {orders.map((order) => {
+                    {filteredOrders.map((order) => {
                       const badge = STATUS_BADGE[order.status];
                       const hasRegisteredPush = registeredEmails.includes(
                         order.email.trim().toLowerCase()
@@ -891,9 +1163,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </section>
           )}
 
-          {/* TAB 3: ANALYTICS & CATEGORIES */}
+          {/* TAB 3: ANALYTICS, SALES RANKINGS & REVENUE */}
           {activeTab === 'analytics' && (
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="space-y-6">
+              <AdminAnalyticsSection
+                products={products}
+                orders={orders}
+                categoryLabels={CATEGORY_LABELS}
+                onEditProduct={openEditProductModal}
+                onShowToast={onShowToast}
+              />
+
+              <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-7 bg-white dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] rounded-2xl p-6 shadow-sm space-y-5">
                 <div className="flex items-center justify-between">
                   <div>
@@ -1028,6 +1309,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
             </section>
+            </div>
+          )}
+
+          {/* TAB 4: CUSTOMERS & REGISTERED USERS */}
+          {activeTab === 'customers' && (
+            <AdminCustomersSection
+              registeredUsers={registeredUsers}
+              orders={orders}
+            />
+          )}
+
+          {/* TAB 5: SUPPORT TICKETS & REVIEWS MODERATION */}
+          {activeTab === 'support' && (
+            <AdminSupportReviewsSection
+              tickets={tickets}
+              reviews={reviews}
+              onUpdateTicketStatus={onUpdateTicketStatus}
+              onDeleteReview={onDeleteReview}
+            />
           )}
         </main>
       </div>

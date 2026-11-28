@@ -4870,28 +4870,6 @@ export const EXPANSION_PRODUCTS: Product[] = [
     "isbn": "978-841-951-027-7"
   },
   {
-    "id": "com-028",
-    "sku": "COM-028",
-    "title": "La tía Julia y el escribidor",
-    "shortTitle": "La tía Julia y el escribidor",
-    "author": "Mario Vargas Llosa",
-    "publisher": "ECC Ediciones / DC",
-    "category": "comics",
-    "categoryLabel": "Cómic",
-    "price": 54,
-    "stock": 9,
-    "image": "https://covers.openlibrary.org/b/id/1047722-L.jpg",
-    "rating": 4.6,
-    "reviews": 117,
-    "synopsis": "Novela gráfica / cómic de colección: La tía Julia y el escribidor (Mario Vargas Llosa). Impresión a todo color en papel couché de alto gramaje.",
-    "format": "Cartoné Tapa Dura",
-    "pages": "286 (A color)",
-    "language": "Español",
-    "dimensions": "17.0 x 26.0 cm",
-    "genre": "Superhéroes",
-    "isbn": "978-841-700-028-7"
-  },
-  {
     "id": "com-029",
     "sku": "COM-029",
     "title": "Astérix le Gaulois",

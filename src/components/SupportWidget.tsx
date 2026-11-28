@@ -78,7 +78,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
     {
       id: 'welcome',
       sender: 'agent',
-      text: `¡Hola${account.isSignedIn ? ` ${account.fullName.split(' ')[0]}` : ''}! Soy Sofía del equipo de Atención al Lector de CALIFORNIA Perú. ¿En qué podemos ayudarte hoy? Puedes consultar sobre envíos, cupones o escribir el código de tu pedido (ej. ${orders[0]?.id || 'CAL-2025-091'}).`,
+      text: `¡Hola${account.isSignedIn ? ` ${account.fullName.split(' ')[0]}` : ''}! Soy Sofía del equipo de Atención al Lector de CALIFORNIA Perú. ¿En qué podemos ayudarte hoy? Puedes consultar sobre envíos, cupones o escribir el código de tu pedido (ej. ${orders[0]?.id || 'CAL-2026-091'}).`,
       time: 'Ahora',
     },
   ]);
@@ -131,7 +131,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
     if (q.includes('cambio') || q.includes('devolucion') || q.includes('devolución') || q.includes('reclamo') || q.includes('garantia')) {
       return 'Ofrecemos garantía de cambio gratuito dentro de 7 días si un libro o manga presenta defecto de imprenta. Puedes registrar tu solicitud en la pestaña "Enviar Consulta".';
     }
-    return 'Gracias por escribirnos. Puedes usar los botones rápidos arriba, consultar tu orden (#CAL-2025-...) o abrir un ticket en la pestaña "Enviar Consulta" para atención personalizada.';
+    return 'Gracias por escribirnos. Puedes usar los botones rápidos arriba, consultar tu orden (#CAL-2026-...) o abrir un ticket en la pestaña "Enviar Consulta" para atención personalizada.';
   };
 
   const sendChatText = (text: string) => {
@@ -322,7 +322,7 @@ export const SupportWidget: React.FC<SupportWidgetProps> = ({
                     type="text"
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
-                    placeholder="Escribe tu duda o #CAL-2025-..."
+                    placeholder="Escribe tu duda o #CAL-2026-..."
                     className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#fbf9f5] dark:bg-[#1d1338] border border-[#e4e2de] dark:border-[#342657] text-[13px] text-[#0b041d] dark:text-white placeholder:text-[#7a757d] focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
                   />
                   <button

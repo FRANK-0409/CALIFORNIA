@@ -17,6 +17,8 @@ import {
   User,
   UserPlus,
   X,
+  KeyRound,
+  Loader2,
 } from 'lucide-react';
 import { Order, PageRoute, StoredUserAccount, UserAccount } from '../types';
 import { AvatarImage } from './BrandLogo';
@@ -26,6 +28,8 @@ interface AccountModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialAuthTab?: 'login' | 'register';
+  passwordRecoveryMode?: boolean;
+  onCancelRecovery?: () => void;
   account: UserAccount;
   registeredUsers: StoredUserAccount[];
   orders: Order[];
@@ -35,12 +39,77 @@ interface AccountModalProps {
   onTogglePushEnabled?: (enabled: boolean) => void;
   onOpenNotifications?: () => void;
   onSaveAccount: (nextAccount: UserAccount, toastMessage?: string) => void;
-  onLogin: (email: string, password: string) => { ok: boolean; error?: string };
-  onRegister: (newUser: StoredUserAccount) => { ok: boolean; error?: string };
+  onLogin: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string; info?: string }> | { ok: boolean; error?: string; info?: string };
+  onRegister: (
+    newUser: StoredUserAccount
+  ) => Promise<{ ok: boolean; error?: string; info?: string }> | { ok: boolean; error?: string; info?: string };
+  onResetPassword?: (
+    email: string
+  ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
+  onUpdatePassword?: (
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
+  onGoogleSignIn?: () => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
   onSignOut: () => void;
   onOpenWishlist: () => void;
   onNavigate: (route: PageRoute) => void;
   onShowToast: (title: string, subtitle?: string, variant?: 'success' | 'info' | 'warning') => void;
+}
+
+const BLOCKED_EXAMPLE_DOMAINS = new Set([
+  'ejemplo.pe',
+  'ejemplo.com',
+  'example.com',
+  'example.org',
+  'example.net',
+  'test.com',
+  'california.pe',
+  'fake.com',
+]);
+
+function isValidRealEmail(raw: string): { valid: boolean; reason?: string } {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed || !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(trimmed)) {
+    return {
+      valid: false,
+      reason: 'Ingresa un correo electrónico válido con dominio completo (ej. tu-nombre@gmail.com o @empresa.pe).',
+    };
+  }
+  const domain = trimmed.split('@')[1] || '';
+  if (BLOCKED_EXAMPLE_DOMAINS.has(domain)) {
+    return {
+      valid: false,
+      reason: `El dominio "@${domain}" es de ejemplo. Usa tu correo real (Gmail, Outlook, Hotmail o corporativo).`,
+    };
+  }
+  return { valid: true };
+}
+
+function isValidPhone9(raw: string): boolean {
+  return /^\d{9}$/.test(raw.trim());
+}
+
+function isValidDni8(raw: string): boolean {
+  return /^\d{8}$/.test(raw.trim());
+}
+
+function getPasswordChecks(pwd: string) {
+  return {
+    minLength: pwd.length >= 8,
+    hasUpper: /[A-Z]/.test(pwd),
+    hasNumber: /[0-9]/.test(pwd),
+  };
+}
+
+function validateStrongPassword(pwd: string): string | null {
+  const checks = getPasswordChecks(pwd);
+  if (!checks.minLength) return 'La contraseña debe tener al menos 8 caracteres.';
+  if (!checks.hasUpper) return 'La contraseña debe incluir al menos 1 letra mayúscula.';
+  if (!checks.hasNumber) return 'La contraseña debe incluir al menos 1 número.';
+  return null;
 }
 
 const DEPARTMENTS = [
@@ -104,6 +173,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   isOpen,
   onClose,
   initialAuthTab = 'login',
+  passwordRecoveryMode = false,
+  onCancelRecovery,
   account,
   registeredUsers,
   orders,
@@ -115,6 +186,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onSaveAccount,
   onLogin,
   onRegister,
+  onResetPassword,
+  onUpdatePassword,
+  onGoogleSignIn,
   onSignOut,
   onOpenWishlist,
   onNavigate,
@@ -143,6 +217,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [registerConfirmPassword, setRegisterConfirmPassword] = useState('');
   const [showRegPass, setShowRegPass] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authInfo, setAuthInfo] = useState<string | null>(null);
+  const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [failedLoginAttempts, setFailedLoginAttempts] = useState(0);
+  const [loginCooldownUntil, setLoginCooldownUntil] = useState<number>(0);
+  const [cooldownSecondsLeft, setCooldownSecondsLeft] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -150,6 +232,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     if (isOpen) {
       setAuthTab(initialAuthTab);
       setAuthError(null);
+      setAuthInfo(null);
+      setIsSubmittingAuth(false);
       setFullName(account.fullName);
       setUsername(account.username);
       setEmail(account.email);
@@ -160,14 +244,34 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setAddress(account.address);
       setAvatarUrl(account.avatarUrl);
       setRoleLabel(account.roleLabel || 'Cliente Nuevo');
-      if (!account.isSignedIn) {
+      if (!account.isSignedIn || passwordRecoveryMode) {
         setLoginEmail('');
         setLoginPassword('');
         setRegisterPassword('');
         setRegisterConfirmPassword('');
+        setNewPassword('');
+        setConfirmNewPassword('');
       }
     }
-  }, [isOpen, initialAuthTab, account, registeredUsers]);
+  }, [isOpen, initialAuthTab, account, registeredUsers, passwordRecoveryMode]);
+
+  useEffect(() => {
+    if (!loginCooldownUntil) {
+      setCooldownSecondsLeft(0);
+      return;
+    }
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((loginCooldownUntil - Date.now()) / 1000));
+      setCooldownSecondsLeft(remaining);
+      if (remaining <= 0) {
+        setLoginCooldownUntil(0);
+        setFailedLoginAttempts(0);
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [loginCooldownUntil]);
 
   if (!isOpen) return null;
 
@@ -201,6 +305,16 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       onShowToast('Ingresa tu nombre completo', undefined, 'warning');
       return;
     }
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (cleanPhone && !isValidPhone9(cleanPhone)) {
+      onShowToast('Teléfono inválido', 'Debe tener exactamente 9 dígitos numéricos.', 'warning');
+      return;
+    }
+    const cleanDni = documentNumber.replace(/\D/g, '');
+    if (cleanDni && account.role !== 'admin' && !isValidDni8(cleanDni)) {
+      onShowToast('DNI inválido', 'El DNI debe tener exactamente 8 dígitos numéricos.', 'warning');
+      return;
+    }
     const cleanUsername =
       username.trim().replace(/^@/, '') ||
       fullName.trim().toLowerCase().replace(/\s+/g, '').slice(0, 14);
@@ -224,58 +338,188 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     );
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    setAuthInfo(null);
+    if (cooldownSecondsLeft > 0) {
+      setAuthError(
+        `Demasiados intentos fallidos. Espera ${cooldownSecondsLeft}s o usa "¿Olvidaste tu contraseña?".`
+      );
+      return;
+    }
     if (!loginEmail.trim() || !loginPassword) {
-      setAuthError('Ingresa tu correo y contraseña para continuar.');
+      setAuthError('Ingresa tu correo electrónico y contraseña para continuar.');
       return;
     }
-    const res = onLogin(loginEmail, loginPassword);
-    if (!res.ok) {
-      setAuthError(res.error || 'No se pudo iniciar sesión.');
-      return;
+    setIsSubmittingAuth(true);
+    try {
+      const res = await onLogin(loginEmail, loginPassword);
+      if (!res.ok) {
+        const nextAttempts = failedLoginAttempts + 1;
+        setFailedLoginAttempts(nextAttempts);
+        if (nextAttempts >= 5) {
+          setLoginCooldownUntil(Date.now() + 30_000);
+          setAuthError(
+            'Alcanzaste 5 intentos fallidos seguidos. Por seguridad, espera 30 segundos o recupera tu contraseña.'
+          );
+        } else if (nextAttempts >= 3) {
+          const left = 5 - nextAttempts;
+          setAuthError(
+            `${res.error || 'No se pudo iniciar sesión.'} (Te quedan ${left} ${
+              left === 1 ? 'intento' : 'intentos'
+            } antes de una pausa de 30s).`
+          );
+        } else {
+          setAuthError(res.error || 'No se pudo iniciar sesión.');
+        }
+        return;
+      }
+      setFailedLoginAttempts(0);
+      setLoginCooldownUntil(0);
+      if (res.info) {
+        setAuthInfo(res.info);
+        return;
+      }
+      onClose();
+    } finally {
+      setIsSubmittingAuth(false);
     }
-    onClose();
   };
 
-  const handleRegisterSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleForgotPassword = async () => {
     setAuthError(null);
-    if (!fullName.trim() || !email.trim()) {
-      setAuthError('Completa tu nombre completo y correo electrónico.');
+    setAuthInfo(null);
+    if (!loginEmail.trim()) {
+      setAuthError('Escribe tu correo electrónico arriba para enviarte el enlace de recuperación.');
       return;
     }
-    if (registerPassword.trim().length < 4) {
-      setAuthError('La contraseña debe tener al menos 4 caracteres.');
+    if (!onResetPassword) return;
+    setIsSubmittingAuth(true);
+    try {
+      const res = await onResetPassword(loginEmail.trim());
+      if (!res.ok) {
+        setAuthError(res.error || 'No se pudo enviar el correo de recuperación.');
+        return;
+      }
+      setAuthInfo(
+        'Te enviamos un correo con el enlace para restablecer tu contraseña. Revisa tu bandeja de entrada.'
+      );
+    } finally {
+      setIsSubmittingAuth(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthInfo(null);
+    if (fullName.trim().length < 3) {
+      setAuthError('Ingresa tu nombre y apellido (mínimo 3 caracteres).');
+      return;
+    }
+    const emailCheck = isValidRealEmail(email);
+    if (!emailCheck.valid) {
+      setAuthError(emailCheck.reason || 'Ingresa un correo electrónico válido.');
+      return;
+    }
+    if (!isValidPhone9(phone)) {
+      setAuthError('El número de teléfono debe tener exactamente 9 dígitos (ej. 987654321).');
+      return;
+    }
+    if (!isValidDni8(documentNumber)) {
+      setAuthError('El DNI debe tener exactamente 8 dígitos numéricos (ej. 72849102).');
+      return;
+    }
+    const pwdErr = validateStrongPassword(registerPassword.trim());
+    if (pwdErr) {
+      setAuthError(pwdErr);
       return;
     }
     if (registerPassword !== registerConfirmPassword) {
-      setAuthError('Las contraseñas no coinciden.');
+      setAuthError('Las contraseñas no coinciden. Verifica ambos campos.');
       return;
     }
     const cleanUsername =
       username.trim().replace(/^@/, '') ||
       fullName.trim().toLowerCase().replace(/\s+/g, '').slice(0, 14);
 
-    const res = onRegister({
-      fullName: fullName.trim(),
-      username: cleanUsername,
-      email: email.trim(),
-      phone: phone.trim(),
-      documentNumber: documentNumber.trim(),
-      department: department || 'Lima Metropolitana',
-      district: district.trim(),
-      address: address.trim(),
-      avatarUrl: avatarUrl.trim(),
-      roleLabel: 'Cliente Nuevo',
-      password: registerPassword,
-    });
-    if (!res.ok) {
-      setAuthError(res.error || 'No se pudo crear la cuenta.');
+    setIsSubmittingAuth(true);
+    try {
+      const res = await onRegister({
+        fullName: fullName.trim(),
+        username: cleanUsername,
+        email: email.trim(),
+        phone: phone.trim(),
+        documentNumber: documentNumber.trim(),
+        department: department || 'Lima Metropolitana',
+        district: district.trim(),
+        address: address.trim(),
+        avatarUrl: avatarUrl.trim(),
+        role: 'customer',
+        roleLabel: 'Cliente Nuevo',
+        password: registerPassword,
+      });
+      if (!res.ok) {
+        setAuthError(res.error || 'No se pudo crear la cuenta.');
+        return;
+      }
+      if (res.info) {
+        setAuthInfo(res.info);
+        return;
+      }
+      onClose();
+    } finally {
+      setIsSubmittingAuth(false);
+    }
+  };
+
+  const handleUpdatePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthInfo(null);
+    const pwdErr = validateStrongPassword(newPassword.trim());
+    if (pwdErr) {
+      setAuthError(pwdErr);
       return;
     }
-    onClose();
+    if (newPassword !== confirmNewPassword) {
+      setAuthError('Las contraseñas no coinciden.');
+      return;
+    }
+    if (!onUpdatePassword) return;
+    setIsSubmittingAuth(true);
+    try {
+      const res = await onUpdatePassword(newPassword);
+      if (!res.ok) {
+        setAuthError(res.error || 'No se pudo actualizar la contraseña.');
+        return;
+      }
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setAuthInfo('Contraseña actualizada correctamente.');
+      if (passwordRecoveryMode) {
+        onCancelRecovery?.();
+        onClose();
+      }
+    } finally {
+      setIsSubmittingAuth(false);
+    }
+  };
+
+  const handleGoogleClick = async () => {
+    if (!onGoogleSignIn) return;
+    setAuthError(null);
+    setAuthInfo(null);
+    setIsSubmittingAuth(true);
+    try {
+      const res = await onGoogleSignIn();
+      if (!res.ok) {
+        setAuthError(res.error || 'No se pudo iniciar sesión con Google.');
+      }
+    } finally {
+      setIsSubmittingAuth(false);
+    }
   };
 
   const avatarPresets = [
@@ -341,7 +585,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        {account.isSignedIn ? (
+        {passwordRecoveryMode ? (
+          <div className="px-6 py-3 bg-[#fbf9f5] dark:bg-[#191030] border-b border-[#efeeea] dark:border-[#2d214a] flex items-center gap-2 text-[13px] font-bold text-[#6844c7] dark:text-[#c4b0ff]">
+            <KeyRound className="w-4 h-4" />
+            <span>Restablecer Contraseña</span>
+          </div>
+        ) : account.isSignedIn ? (
           <div className="px-6 pt-3 pb-0 bg-[#fbf9f5] dark:bg-[#191030] border-b border-[#efeeea] dark:border-[#2d214a] flex items-center gap-2 overflow-x-auto">
             <button
               type="button"
@@ -411,13 +660,112 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {!account.isSignedIn ? (
+          {passwordRecoveryMode ? (
+            <form onSubmit={handleUpdatePasswordSubmit} className="space-y-4">
+              {authError && (
+                <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[12px] font-semibold flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{authError}</span>
+                </div>
+              )}
+              {authInfo && (
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 text-[12px] font-semibold flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{authInfo}</span>
+                </div>
+              )}
+              <p className="text-[13px] text-[#49454d] dark:text-[#cec0e4]">
+                Ingresa tu nueva contraseña segura para completar la recuperación de tu cuenta.
+              </p>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-bold text-[#1b1c1a] dark:text-[#f5f3ef] block">
+                  Nueva contraseña *
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Mín. 8 caracteres, 1 mayúscula y 1 número"
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-[#fbf9f5] dark:bg-[#1d1338] border border-[#e4e2de] dark:border-[#342657] text-[14px] text-[#0b041d] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((v) => !v)}
+                    aria-label="Mostrar nueva contraseña"
+                    className="absolute right-3 text-[#7a757d] hover:text-[#0b041d] dark:hover:text-white cursor-pointer"
+                  >
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {(() => {
+                  const checks = getPasswordChecks(newPassword);
+                  return (
+                    <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-semibold">
+                      <span className={checks.minLength ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                        {checks.minLength ? '✓' : '•'} 8+ caracteres
+                      </span>
+                      <span className={checks.hasUpper ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                        {checks.hasUpper ? '✓' : '•'} 1 mayúscula
+                      </span>
+                      <span className={checks.hasNumber ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                        {checks.hasNumber ? '✓' : '•'} 1 número
+                      </span>
+                    </div>
+                  );
+                })()}
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-bold text-[#1b1c1a] dark:text-[#f5f3ef] block">
+                  Confirmar nueva contraseña *
+                </label>
+                <input
+                  type={showNewPassword ? 'text' : 'password'}
+                  required
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  placeholder="Repite tu nueva contraseña"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#fbf9f5] dark:bg-[#1d1338] border border-[#e4e2de] dark:border-[#342657] text-[14px] text-[#0b041d] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
+                />
+              </div>
+              <div className="flex items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={isSubmittingAuth}
+                  className="flex-1 py-2.5 px-5 rounded-xl bg-[#6844c7] hover:bg-[#5028ad] text-white font-bold text-[14px] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  {isSubmittingAuth ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
+                  <span>Guardar Nueva Contraseña</span>
+                </button>
+                {onCancelRecovery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCancelRecovery();
+                      onClose();
+                    }}
+                    className="py-2.5 px-4 rounded-xl bg-[#eae8e4] dark:bg-[#241b36] text-[#1b1c1a] dark:text-white text-[13px] font-bold cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                )}
+              </div>
+            </form>
+          ) : !account.isSignedIn ? (
             authTab === 'login' ? (
               <form onSubmit={handleLoginSubmit} className="space-y-4">
                 {authError && (
                   <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[12px] font-semibold flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{authError}</span>
+                  </div>
+                )}
+
+                {authInfo && (
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 text-[12px] font-semibold flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{authInfo}</span>
                   </div>
                 )}
 
@@ -464,18 +812,44 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   </div>
                 </div>
 
+                <div className="flex items-center justify-end">
+                  {onResetPassword && (
+                    <button
+                      type="button"
+                      disabled={isSubmittingAuth}
+                      onClick={handleForgotPassword}
+                      className="text-[12px] font-bold text-[#6844c7] dark:text-[#c4b0ff] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>¿Olvidaste tu contraseña?</span>
+                    </button>
+                  )}
+                </div>
+
                 <div className="flex flex-col sm:flex-row gap-3 pt-1">
                   <button
                     type="submit"
-                    className="flex-1 py-2.5 px-5 rounded-xl bg-[#6844c7] hover:bg-[#5028ad] text-white font-bold text-[14px] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={isSubmittingAuth || cooldownSecondsLeft > 0}
+                    className="flex-1 py-2.5 px-5 rounded-xl bg-[#6844c7] hover:bg-[#5028ad] text-white font-bold text-[14px] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   >
-                    <LogIn className="w-4 h-4" />
-                    <span>Iniciar Sesión</span>
+                    {isSubmittingAuth ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <LogIn className="w-4 h-4" />
+                    )}
+                    <span>
+                      {cooldownSecondsLeft > 0
+                        ? `Espera ${cooldownSecondsLeft}s`
+                        : isSubmittingAuth
+                        ? 'Verificando...'
+                        : 'Iniciar Sesión'}
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setAuthError(null);
+                      setAuthInfo(null);
                       setAuthTab('register');
                     }}
                     className="py-2.5 px-4 rounded-xl bg-[#eae8e4] dark:bg-[#241b36] hover:bg-[#dedbd5] dark:hover:bg-[#31244a] text-[#1b1c1a] dark:text-[#f5f3ef] font-bold text-[13px] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
@@ -484,13 +858,46 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     <span>Crear Cuenta</span>
                   </button>
                 </div>
+
+                {onGoogleSignIn && (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex items-center gap-3">
+                      <div className="border-t border-[#efeeea] dark:border-[#2d214a] flex-1" />
+                      <span className="text-[11px] font-bold text-[#7a757d] uppercase whitespace-nowrap">
+                        o continúa con
+                      </span>
+                      <div className="border-t border-[#efeeea] dark:border-[#2d214a] flex-1" />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isSubmittingAuth}
+                      onClick={handleGoogleClick}
+                      className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-[#1d1338] border border-[#e4e2de] dark:border-[#342657] hover:bg-[#fbf9f5] dark:hover:bg-[#261a47] text-[#0b041d] dark:text-white text-[13px] font-bold flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+                      </svg>
+                      <span>Continuar con Google</span>
+                    </button>
+                  </div>
+                )}
               </form>
             ) : (
-              <form onSubmit={handleRegisterSubmit} className="space-y-4">
+              <form noValidate onSubmit={handleRegisterSubmit} className="space-y-4">
                 {authError && (
                   <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[12px] font-semibold flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{authError}</span>
+                  </div>
+                )}
+
+                {authInfo && (
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 text-[12px] font-semibold flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{authInfo}</span>
                   </div>
                 )}
 
@@ -549,31 +956,41 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="valeria@ejemplo.pe"
+                      placeholder="tu-nombre@gmail.com"
                       className="w-full px-3 py-2 rounded-xl bg-[#fbf9f5] dark:bg-[#1d1338] border border-[#e4e2de] dark:border-[#342657] text-[13px] text-[#0b041d] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
                     />
                   </div>
                   <div className="space-y-1">
                     <label className="text-[12px] font-bold text-[#1b1c1a] dark:text-[#f5f3ef]">
-                      Teléfono / WhatsApp
+                      Teléfono / WhatsApp * (9 dígitos)
                     </label>
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={9}
+                      required
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="987 654 321"
-                      className="w-full px-3 py-2 rounded-xl bg-[#fbf9f5] dark:bg-[#1d1338] border border-[#e4e2de] dark:border-[#342657] text-[13px] text-[#0b041d] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
+                      onChange={(e) =>
+                        setPhone(e.target.value.replace(/\D/g, '').slice(0, 9))
+                      }
+                      placeholder="987654321"
+                      className="w-full px-3 py-2 rounded-xl bg-[#fbf9f5] dark:bg-[#1d1338] border border-[#e4e2de] dark:border-[#342657] text-[13px] text-[#0b041d] dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
                     />
                   </div>
                   <div className="space-y-1">
                     <label className="text-[12px] font-bold text-[#1b1c1a] dark:text-[#f5f3ef]">
-                      DNI (para Boleta rápida)
+                      DNI * (8 dígitos)
                     </label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      maxLength={8}
+                      required
                       value={documentNumber}
-                      onChange={(e) => setDocumentNumber(e.target.value)}
-                      placeholder="Ej. 72849102"
+                      onChange={(e) =>
+                        setDocumentNumber(e.target.value.replace(/\D/g, '').slice(0, 8))
+                      }
+                      placeholder="72849102"
                       className="w-full px-3 py-2 rounded-xl bg-[#fbf9f5] dark:bg-[#1d1338] border border-[#e4e2de] dark:border-[#342657] text-[13px] text-[#0b041d] dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
                     />
                   </div>
@@ -587,7 +1004,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                         required
                         value={registerPassword}
                         onChange={(e) => setRegisterPassword(e.target.value)}
-                        placeholder="Mínimo 4 caracteres"
+                        placeholder="Mín. 8 caracteres, 1 mayús., 1 núm."
                         className="w-full px-3 py-2 pr-9 rounded-xl bg-[#fbf9f5] dark:bg-[#1d1338] border border-[#e4e2de] dark:border-[#342657] text-[13px] text-[#0b041d] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
                       />
                       <button
@@ -598,6 +1015,22 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                         {showRegPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                       </button>
                     </div>
+                    {(() => {
+                      const checks = getPasswordChecks(registerPassword);
+                      return (
+                        <div className="flex flex-wrap gap-2 pt-1 text-[10px] font-semibold">
+                          <span className={checks.minLength ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                            {checks.minLength ? '✓' : '•'} 8+ chars
+                          </span>
+                          <span className={checks.hasUpper ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                            {checks.hasUpper ? '✓' : '•'} 1 mayúscula
+                          </span>
+                          <span className={checks.hasNumber ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                            {checks.hasNumber ? '✓' : '•'} 1 número
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div className="space-y-1">
                     <label className="text-[12px] font-bold text-[#1b1c1a] dark:text-[#f5f3ef]">
@@ -638,18 +1071,62 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   </div>
                 </div>
 
+                {(() => {
+                  const hasName = fullName.trim().length >= 3;
+                  const emailOk = isValidRealEmail(email).valid;
+                  const phoneOk = isValidPhone9(phone);
+                  const dniOk = isValidDni8(documentNumber);
+                  const pwdOk = validateStrongPassword(registerPassword.trim()) === null;
+                  const matchOk =
+                    registerPassword.length > 0 &&
+                    registerPassword === registerConfirmPassword;
+                  return (
+                    <div className="p-3 rounded-xl bg-[#fbf9f5] dark:bg-[#1d1338] border border-[#efeeea] dark:border-[#2d214a] space-y-1.5">
+                      <span className="text-[11px] font-extrabold text-[#49454d] dark:text-[#cec0e4] block">
+                        Requisitos para crear tu cuenta (intentos ilimitados):
+                      </span>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px] font-semibold">
+                        <span className={hasName ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                          {hasName ? '✓' : '•'} Nombre (3+ chars)
+                        </span>
+                        <span className={emailOk ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                          {emailOk ? '✓' : '•'} Correo real válido
+                        </span>
+                        <span className={phoneOk ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                          {phoneOk ? '✓' : '•'} Teléfono (9 dígitos)
+                        </span>
+                        <span className={dniOk ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                          {dniOk ? '✓' : '•'} DNI (8 dígitos)
+                        </span>
+                        <span className={pwdOk ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                          {pwdOk ? '✓' : '•'} Clave (8+, Mayús, Núm)
+                        </span>
+                        <span className={matchOk ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#7a757d]'}>
+                          {matchOk ? '✓' : '•'} Claves coinciden
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="flex flex-col sm:flex-row gap-3 pt-1">
                   <button
                     type="submit"
-                    className="flex-1 py-3 px-5 rounded-xl bg-[#6844c7] hover:bg-[#5028ad] text-white font-bold text-[14px] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={isSubmittingAuth}
+                    className="flex-1 py-3 px-5 rounded-xl bg-[#6844c7] hover:bg-[#5028ad] text-white font-bold text-[14px] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   >
-                    <UserPlus className="w-4 h-4" />
-                    <span>Crear mi Cuenta</span>
+                    {isSubmittingAuth ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <UserPlus className="w-4 h-4" />
+                    )}
+                    <span>{isSubmittingAuth ? 'Creando cuenta...' : 'Crear mi Cuenta'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setAuthError(null);
+                      setAuthInfo(null);
                       setAuthTab('login');
                     }}
                     className="py-3 px-4 rounded-xl bg-[#eae8e4] dark:bg-[#241b36] hover:bg-[#dedbd5] dark:hover:bg-[#31244a] text-[#1b1c1a] dark:text-[#f5f3ef] font-bold text-[13px] transition-colors cursor-pointer"
@@ -960,6 +1437,29 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
+              {account.role === 'admin' && (
+                <div className="p-4 rounded-xl bg-[#e8ddff]/60 dark:bg-[#2a1a52] border border-[#6844c7]/30 flex items-center justify-between gap-4">
+                  <div>
+                    <h4 className="text-[14px] font-extrabold text-[#310082] dark:text-white">
+                      Panel de Administración CALIFORNIA
+                    </h4>
+                    <p className="text-[12px] text-[#49454d] dark:text-[#cec0e4]">
+                      Acceso total a inventario, ingresos, estadísticas, clientes y soporte.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onNavigate('admin');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#6844c7] hover:bg-[#5028ad] text-white text-[12px] font-bold whitespace-nowrap cursor-pointer"
+                  >
+                    Ir al Panel Admin
+                  </button>
+                </div>
+              )}
+
               {onOpenNotifications && (
                 <div className="p-4 rounded-xl bg-[#fbf9f5] dark:bg-[#1d1338] border border-[#efeeea] dark:border-[#2d214a] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
@@ -1040,6 +1540,53 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   Ir a Pagar
                 </button>
               </div>
+
+              {onUpdatePassword && (
+                <form
+                  onSubmit={handleUpdatePasswordSubmit}
+                  className="p-4 rounded-xl bg-[#fbf9f5] dark:bg-[#1d1338] border border-[#efeeea] dark:border-[#2d214a] space-y-3"
+                >
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-[#6844c7] dark:text-[#c4b0ff]" />
+                    <h4 className="text-[14px] font-bold text-[#0b041d] dark:text-white">
+                      Seguridad · Cambiar Contraseña
+                    </h4>
+                  </div>
+                  {authError && (
+                    <p className="text-[12px] font-semibold text-red-600 dark:text-red-400">
+                      {authError}
+                    </p>
+                  )}
+                  {authInfo && (
+                    <p className="text-[12px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      {authInfo}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Nueva clave (8+ chars, 1 mayús, 1 núm)"
+                      className="px-3 py-2 rounded-xl bg-white dark:bg-[#140b29] border border-[#e4e2de] dark:border-[#342657] text-[12px] text-[#0b041d] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
+                    />
+                    <input
+                      type="password"
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      placeholder="Confirmar nueva clave"
+                      className="px-3 py-2 rounded-xl bg-white dark:bg-[#140b29] border border-[#e4e2de] dark:border-[#342657] text-[12px] text-[#0b041d] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#6844c7]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isSubmittingAuth}
+                    className="px-4 py-2 rounded-xl bg-[#0b041d] dark:bg-[#6844c7] hover:bg-[#6844c7] dark:hover:bg-[#5028ad] text-white text-[12px] font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    {isSubmittingAuth ? 'Actualizando...' : 'Actualizar Contraseña'}
+                  </button>
+                </form>
+              )}
 
               <div className="pt-2 flex justify-end">
                 <button
