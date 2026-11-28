@@ -1,0 +1,6 @@
+{
+  "name": "CALIFORNIA Libros & Manga",
+  "description": "Librería online y plataforma de gestión e-commerce para manga, novelas ligeras, cómics y literatura en Perú.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

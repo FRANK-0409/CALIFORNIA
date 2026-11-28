@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>CALIFORNIA — Backend Django &amp; REST API</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #fbf9f5; color: #0b041d; margin: 0; padding: 40px; }
+    .card { max-width: 720px; margin: 0 auto; background: #fff; padding: 32px; border-radius: 16px; box-shadow: 0 10px 30px rgba(11,4,29,.08); }
+    h1 { margin-top: 0; color: #6844c7; }
+    a.btn { display: inline-block; padding: 10px 18px; background: #6844c7; color: #fff; border-radius: 10px; text-decoration: none; font-weight: 700; margin-right: 10px; }
+    code { background: #f5f3ef; padding: 2px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>CALIFORNIA Libros &amp; Manga — API Django</h1>
+    <p>Plantilla base de Django (Semana 6) conectada al ORM (Semana 7) y Django REST Framework (Semana 8).</p>
+    <ul>
+      <li>Productos registrados en ORM: <strong>{{ total_products }}</strong></li>
+      <li>Órdenes registradas: <strong>{{ total_orders }}</strong></li>
+    </ul>
+    <p>
+      <a class="btn" href="/admin/">Abrir Administrador Django</a>
+      <a class="btn" href="/api/products/">Explorar API REST (/api/)</a>
+    </p>
+    <p>Endpoints de autenticación: <code>POST /api/auth/register/</code> y <code>POST /api/auth/login/</code></p>
+  </div>
+</body>
+</html>

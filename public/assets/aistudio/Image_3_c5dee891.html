@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+
+<html lang="es"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_standard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "surface-container": "#efeeea", "on-error": "#ffffff", "on-secondary-fixed-variant": "#5028ad", "secondary": "#6844c7", "on-background": "#1b1c1a", "on-surface-variant": "#49454d", "surface-variant": "#e4e2de", "surface-container-highest": "#e4e2de", "on-primary-fixed-variant": "#4c425f", "on-primary-container": "#8e82a3", "secondary-fixed": "#e8ddff", "surface-dim": "#dbdad6", "surface-bright": "#fbf9f5", "on-primary": "#ffffff", "secondary-fixed-dim": "#cebdff", "primary-fixed": "#eaddff", "surface": "#fbf9f5", "surface-container-lowest": "#ffffff", "on-error-container": "#93000a", "outline-variant": "cac4cd", "on-tertiary-fixed-variant": "#8a1632", "surface-tint": "#645978", "on-secondary": "#ffffff", "on-surface": "#1b1c1a", "background": "#fbf9f5", "inverse-on-surface": "#f2f0ec", "tertiary": "#1b0003", "surface-container-high": "#eae8e4", "inverse-primary": "#cec0e4", "surface-container-low": "#f5f3ef", "secondary-container": "#9c7afe", "primary-fixed-dim": "#cec0e4", "error-container": "#ffdad6", "tertiary-container": "#480013", "tertiary-fixed": "#ffdadc", "primary-container": "#241b36", "on-tertiary-fixed": "#400010", "on-secondary-container": "#310082", "on-tertiary": "#ffffff", "outline": "#7a757d", "tertiary-fixed-dim": "#ffb2b9", "primary": "#0b041d", "inverse-surface": "#30312e", "on-primary-fixed": "#201731", "error": "#ba1a1a", "on-tertiary-container": "#e1596f", "on-secondary-fixed": "#21005e" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xs": "0.25rem", "space-xl": "2.5rem", "space-md": "1rem", "gutter-mobile": "1rem", "margin": "3rem", "gutter": "1.5rem", "space-sm": "0.5rem", "margin-mobile": "1.25rem", "space-lg": "1.5rem" }, "fontFamily": { "body-md": ["Plus Jakarta Sans"], "title-book": ["Plus Jakarta Sans"], "price-sm": ["Plus Jakarta Sans"], "display-lg": ["Plus Jakarta Sans"], "price-lg": ["Plus Jakarta Sans"], "label-sm": ["Plus Jakarta Sans"], "headline-lg-mobile": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "headline-lg": ["Plus Jakarta Sans"], "headline-md": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "display-lg-mobile": ["Plus Jakarta Sans"] }, "fontSize": { "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }], "title-book": ["17px", { "lineHeight": "24px", "fontWeight": "700" }], "price-sm": ["16px", { "lineHeight": "22px", "fontWeight": "700" }], "display-lg": ["48px", { "lineHeight": "56px", "fontWeight": "800" }], "price-lg": ["22px", { "lineHeight": "28px", "fontWeight": "800" }], "label-sm": ["11px", { "lineHeight": "16px", "fontWeight": "700" }], "headline-lg-mobile": ["24px", { "lineHeight": "32px", "fontWeight": "700" }], "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }], "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "700" }], "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "600" }], "label-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }], "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "600" }], "display-lg-mobile": ["32px", { "lineHeight": "40px", "fontWeight": "800" }] } } } };</script></head><body class="bg-surface font-body-md text-body-md text-on-surface antialiased"><header class="fixed top-0 left-0 w-full z-50 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="w-full bg-primary-container text-on-tertiary-container py-1 px-4 text-center font-label-sm text-label-sm tracking-wide flex items-center justify-center gap-2"><span class="material-symbols-outlined text-sm text-on-tertiary-container">auto_awesome</span><span>Descubre tus pr\u00f3ximas historias favoritas | \ud83d\udce6 Env\u00edos a todo el Per\u00fa | \u26a1 Atenci\u00f3n personalizada</span><span class="material-symbols-outlined text-sm text-on-tertiary-container">local_shipping</span></div><div class="w-full bg-surface/90 backdrop-blur-xl"><div class="max-w-7xl mx-auto px-6 lg:px-12"><div class="h-20 flex items-center justify-between gap-6"><div class="flex items-center gap-3 shrink-0"><img alt="CALIFORNIA Libros &amp; Manga" class="h-10 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrAINpuUSAHlWg7xcFhxrHTWZn259r1l6XGZbB7gTzmRj5AjB8JU85zw3qauruaJ1RW1637OWGvqV20W0PgXicHSstLvrFI34koi1H5VeXiWD5l4uGgspIk3e_YrJbqhoMzCGDMsc_Y-TRptDmk_k8et9U6XBw-FagTC7s4lWcp411QWOS4XZK9sxNNWDBqLDI3AY1w4AEUiMcDN8dDNpJ-l5i0UMdt7USWOXNsgFDj-"/><div class="flex flex-col"><div class="flex items-center gap-2"><span class="font-title-book text-title-book tracking-tight text-primary font-bold">CALIFORNIA</span><span class="font-label-sm text-label-sm bg-secondary-fixed text-on-secondary-fixed px-1.5 py-0.5 rounded">LIBROS &amp; MANGA</span></div><span class="font-label-sm text-label-sm text-on-surface-variant italic">Cada p\u00e1gina, un nuevo universo</span></div></div><div class="hidden md:flex flex-1 max-w-lg items-center"><div class="relative w-full flex items-center bg-surface-container-lowest rounded-lg shadow-sm"><div class="pl-3 pr-2 text-on-surface-variant flex items-center border-r border-surface-container"><span class="font-label-sm text-label-sm font-semibold text-on-surface-variant">Todo</span><span class="material-symbols-outlined text-base ml-1">expand_more</span></div><input class="w-full bg-transparent px-3 py-2 text-on-surface font-body-md text-body-md placeholder:text-on-surface-variant focus:outline-none" placeholder="Buscar t\u00edtulos, autores o ISBN..." type="text"/><button aria-label="Buscar" class="p-2 text-on-surface-variant hover:text-primary transition-colors" type="button"><span class="material-symbols-outlined text-xl">search</span></button></div></div><div class="flex items-center gap-4 shrink-0"><a class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-high text-on-surface hover:bg-surface-variant transition-colors" data-path="admin-dashboard" href="#"><span class="material-symbols-outlined text-sm text-secondary">terminal</span><span class="font-label-sm text-label-sm font-bold">Panel Admin</span><span class="font-label-sm text-label-sm bg-secondary text-on-secondary px-1.5 py-0.5 rounded-full">TECSUP</span></a><a class="relative p-2 text-on-surface-variant hover:text-on-surface transition-colors flex items-center justify-center" data-path="favoritos" href="#"><span class="material-symbols-outlined">favorite</span><span class="absolute top-1 right-1 w-4 h-4 bg-tertiary-container text-on-tertiary rounded-full font-label-sm text-label-sm flex items-center justify-center">3</span></a><a class="flex items-center gap-2 p-2 rounded-lg hover:bg-surface-container-low transition-colors" data-path="carrito-de-compras" href="#"><div class="relative flex items-center justify-center text-on-surface"><span class="material-symbols-outlined">shopping_bag</span><span class="absolute -top-1 -right-2 bg-secondary text-on-secondary w-4 h-4 rounded-full font-label-sm text-label-sm flex items-center justify-center">2</span></div><div class="hidden xl:flex flex-col text-left"><span class="font-label-sm text-label-sm text-on-surface-variant">Carrito</span><span class="font-price-sm text-price-sm text-primary">S/. 124.50</span></div></a><div class="flex items-center pl-2 border-l border-surface-container-high gap-2"><img alt="Profile" class="w-8 h-8 rounded-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCIc5RyYd4OPqNVyuTBT2yb_yCg5eNcEvwgvDvcfOxaod5fLnlpo0wZYNr2N1j8TuEpVupvY7vE2glbxBay15GKdrzDeqyVdhlJiXgbKa8pP-FLxjVZJJV9yNAYhRxnAbqO5MaIzwDVrRAXbwIEF450DC7O_5VQoPhW7YjJt9wfz4GB5XGbBXidoWs-XRqx2YOAkkIcXKVN4cC3-W_7jvo3_t-MNxDJ2oI_vRAztuY"/><div class="hidden lg:flex flex-col text-left"><span class="font-label-sm text-label-sm text-on-surface font-semibold">Mi Cuenta</span><span class="font-label-sm text-label-sm text-on-surface-variant">Lectura VIP</span></div></div></div></div></div><div class="bg-surface-container-lowest"><div class="max-w-7xl mx-auto px-6 lg:px-12"><nav class="flex items-center gap-1 overflow-x-auto py-2" data-active-classes="bg-primary text-on-primary font-bold rounded-lg"><a class="px-3 py-1.5 font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors whitespace-nowrap rounded-lg" data-path="inicio" href="#">Inicio</a><a class="px-3 py-1.5 font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors whitespace-nowrap rounded-lg" data-path="catalogo-completo" href="#">Cat\u00e1logo Completo</a><a class="px-3 py-1.5 font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors whitespace-nowrap rounded-lg" data-path="mangas" href="#">Mangas</a><a class="px-3 py-1.5 font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors whitespace-nowrap rounded-lg" data-path="novelas-ligeras" href="#">Novelas Ligeras</a><a class="px-3 py-1.5 font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors whitespace-nowrap rounded-lg" data-path="libros" href="#">Libros</a><a class="px-3 py-1.5 font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors whitespace-nowrap rounded-lg" data-path="comics" href="#">C\u00f3mics</a><a class="px-3 py-1.5 font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors whitespace-nowrap rounded-lg" data-path="accesorios" href="#">Accesorios</a><a class="px-3 py-1.5 font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors whitespace-nowrap rounded-lg" data-path="ofertas" href="#">Ofertas</a></nav></div></div></div></header><main class="w-full pt-36 bg-surface min-h-[calc(100vh-280px)]"><div class="flex flex-col w-full">
+<div class="w-full max-w-7xl mx-auto px-6 lg:px-12 py-8">
+<!-- Breadcrumb & Top Utility Info -->
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+<nav class="flex items-center gap-2 font-label-md text-label-md text-on-surface-variant">
+<a class="hover:text-primary transition-colors" href="#">Inicio</a>
+<span class="material-symbols-outlined text-xs">chevron_right</span>
+<a class="hover:text-primary transition-colors" href="#">Mangas</a>
+<span class="material-symbols-outlined text-xs">chevron_right</span>
+<span class="text-primary font-semibold" id="breadcrumb-title">Demon Slayer — Kimetsu no Yaiba Vol. 01</span>
+</nav>
+<!-- Quick Switcher for Demo Experience -->
+<div class="flex items-center gap-2 bg-surface-container-low px-3 py-1.5 rounded-lg shadow-sm">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Ver título demo:</span>
+<select class="bg-surface-container-lowest text-primary font-label-sm text-label-sm px-2 py-1 rounded focus:outline-none cursor-pointer" id="item-switcher">
+<option value="demon-slayer">Demon Slayer — Vol. 01</option>
+<option value="cien-anos">Cien años de soledad</option>
+<option value="watchmen">Watchmen: Edición Deluxe</option>
+<option value="sao">Sword Art Online: Aincrad 01</option>
+</select>
+</div>
+</div>
+<!-- MAIN PRODUCT & DRAWER CONTAINER -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+<!-- LEFT PRODUCT DETAIL COLUMN (7 cols) -->
+<div class="lg:col-span-7 flex flex-col gap-10">
+<!-- Visual Media Gallery & Quick Specs Header -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-6 bg-surface-container-lowest p-6 rounded-xl shadow-sm">
+<!-- Thumbnails Strip (Mobile & Desktop) -->
+<div class="md:col-span-3 flex md:flex-col gap-3 order-2 md:order-1 overflow-x-auto">
+<button class="thumbnail-btn active w-16 md:w-full aspect-[2/3] rounded-lg overflow-hidden relative shadow-sm group bg-surface-container transition-transform" onclick="changeCoverImage(0)">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="High quality Japanese shonen manga tankobon volume cover Demon Slayer Tanjiro with checkered haori and katana facing snowy mountain dramatic contrast rich purple shadows warm archival lighting" id="thumb-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA-X7iWV9T9KUSK51o3DdolzT90hhPe3dn47NyV_b0hcZnhV9xGiB4B8aGa1O7l-EAy9mfItoJHBXn7zYhCeldFz25WHMqc-yuoTe23faPgRN998lrosqV5Y3BVbgJFCkBtQGO0PhuPIxifsnTc9dfccsiqNK0ZhG3qIBFY0pakfQtb0d4_e29z9pHpgTNK2bb6LBe2ZTXPw1gQZxDkOefbmQZ5CGjN937HEMJkkxg"/>
+<span class="absolute bottom-1 right-1 font-label-sm text-label-sm bg-primary/80 text-on-primary px-1 rounded">Front</span>
+</button>
+<button class="thumbnail-btn w-16 md:w-full aspect-[2/3] rounded-lg overflow-hidden relative group bg-surface-container transition-transform" onclick="changeCoverImage(1)">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Spine and edge detail of collector manga tankobon volume textured Japanese book binding Japanese typography and crimson foil stamp on archival craft paper background" id="thumb-1" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDvttSrWW9-eYL2UgNajpTUcSOMsETs7VxWC2c9Zld0N-nRaXmK_9J7VaMTurGwNlAc4U5g3J2OCDDq-BQ7O5W5WdsjhLjAM1LtVPIn_oztXlHel6c0FDtShg1Q2zgnyksTmvZw1VjmLqWYh0lt8rnbfP88vI9bFuS6fL2DziWS-wYyEzhTZM4gNaVVMP_V67XIdM1sNcv4SyrEAaIkbagfRP8g-glbcdO0GI2jGw0"/>
+<span class="absolute bottom-1 right-1 font-label-sm text-label-sm bg-primary/80 text-on-primary px-1 rounded">Lomo</span>
+</button>
+<button class="thumbnail-btn w-16 md:w-full aspect-[2/3] rounded-lg overflow-hidden relative group bg-surface-container transition-transform" onclick="changeCoverImage(2)">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Back cover of manga volume with barcode summary synopsis teaser vignette illustration soft editorial studio warm shadows" id="thumb-2" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCgSdT9txciPUDbbTZgVKlTk309gfMBDA-nTZOKPQbU-RBDLZ6ElA2e1dK1QGmDwCkdhuU9rlnGOOGendETBrT2I4XytuHdTQNjS2AabDZbJkgtoBXaNgSgXG_qoBAbeIB9XOw_kF8LTmckRT064A2xbkYWRm6fxiTPKkDfC7-Rc8Jn7YXKdpFZJybUH_JqiGu4YxHKiYGm0MJShgx4K-u3A7tkevSYMNXRJLZumwk"/>
+<span class="absolute bottom-1 right-1 font-label-sm text-label-sm bg-primary/80 text-on-primary px-1 rounded">Dorso</span>
+</button>
+<button class="thumbnail-btn w-16 md:w-full aspect-[2/3] rounded-lg overflow-hidden relative group bg-surface-container transition-transform" onclick="changeCoverImage(3)">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Crisp interior manga black and white inked panels dramatic double spread action dynamic paneling sharp ink stroke on creamy Japanese manga paper" id="thumb-3" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCg0oJrRYbcGnXWwLtERn-mocM7xztKzMKA9eo_kjp7aVKZORFwrP4dieb8Jch3C43-p5zgV4HzcemnY-nOQU0f6NvIz0BG88PLviXBBLZqmcMuxdPc6zhdHoMcNOAZm14hKb0NiLjNcY3dityqfbqEZXp6fHq7G6EXuKOjs_nlvPFgMApUNANqiO6X59WDlMEkhkJ7LuSz-S8-cFpi7wl5eFU9f0Hfa0aWU8JzV_4"/>
+<span class="absolute bottom-1 right-1 font-label-sm text-label-sm bg-primary/80 text-on-primary px-1 rounded">Interior</span>
+</button>
+</div>
+<!-- Main Feature Cover -->
+<div class="md:col-span-9 order-1 md:order-2 flex flex-col items-center justify-center relative">
+<div class="relative w-full max-w-[340px] aspect-[2/3] rounded-xl overflow-hidden shadow-xl bg-surface-container-high transition-all">
+<img class="w-full h-full object-cover" data-alt="Collector showcase cover of Demon Slayer Kimetsu no Yaiba Volume 1 Tanjiro Kamado standing stoically amidst swirling snow and water breathing techniques crisp editorial studio lighting warm deep violet accents" id="main-product-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDrnial9TMIeKXaj7Ysxf22PdGBup_4BgANuBuef9IJ_fAuoa5AIWMNz9-9Uea6j83-Td8wIpy0zNpPYbzsu7_dBIjCvrL1CspA1tSnnevtw5nn2OPqB7JIFlKfQoD938LrQiPI6d-SCopWWpYZ6tfMK_yvw0RvkwQZck-WTw8LJpWbHWzkoBniLMzRZLSjt231tNW3ue-efwHkev9317uaeRx2T3Jmg1GSIEhsG8I"/>
+<div class="absolute top-3 left-3 flex flex-col gap-1.5">
+<span class="font-label-sm text-label-sm bg-tertiary-container text-on-tertiary px-2 py-0.5 rounded-full shadow-sm flex items-center gap-1" id="badge-promo">
+<span class="material-symbols-outlined text-xs">local_fire_department</span> Coleccionista
+                </span>
+<span class="font-label-sm text-label-sm bg-tertiary-fixed text-on-tertiary-fixed font-bold px-2.5 py-0.5 rounded-full shadow-sm" id="stock-pill">
+                  Últimas 4 unidades
+                </span>
+</div>
+<!-- Spine shadow simulation -->
+<div class="absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-black/25 via-black/5 to-transparent pointer-events-none"></div>
+<button aria-label="Ampliar imagen" class="absolute bottom-3 right-3 bg-surface-container-lowest/90 backdrop-blur-md p-2 rounded-lg text-primary hover:bg-surface-container-lowest transition-colors shadow" onclick="openPreviewModal()">
+<span class="material-symbols-outlined text-base">zoom_in</span>
+</button>
+</div>
+<div class="w-full flex items-center justify-center gap-6 mt-4 font-label-sm text-label-sm text-on-surface-variant">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-sm text-secondary">verified</span> Panini Manga Oficial</span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-sm text-secondary">import_contacts</span> Sobrecubierta mate</span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-sm text-secondary">inventory_2</span> En almacén Lima</span>
+</div>
+</div>
+</div>
+<!-- Information & Action Area -->
+<div class="bg-surface-container-lowest p-6 rounded-xl shadow-sm space-y-6">
+<div class="space-y-2">
+<div class="flex items-center justify-between flex-wrap gap-2">
+<span class="font-label-sm text-label-sm bg-surface-container text-on-surface-variant px-2 py-0.5 rounded font-mono font-semibold" id="product-sku">SKU: MNG-003-PE</span>
+<div class="flex items-center gap-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-secondary text-sm" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-bold text-on-surface">4.9</span>
+<span>(138 reseñas de lectores)</span>
+</div>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-primary tracking-tight" id="product-title">
+              Demon Slayer: Kimetsu no Yaiba — Vol. 01
+            </h1>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Por <span class="text-primary font-semibold" id="product-author">Koyoharu Gotouge</span> | Editorial <span class="text-primary font-medium" id="product-publisher">Panini Manga / Shueisha</span>
+</p>
+</div>
+<!-- Price & Payment Perks -->
+<div class="bg-surface-container-low p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+<div>
+<div class="flex items-baseline gap-2">
+<span class="font-display-lg text-display-lg text-primary tracking-tight" id="product-price">S/ 38.00</span>
+<span class="font-body-md text-body-md line-through text-on-surface-variant" id="product-prev-price">S/ 45.00</span>
+<span class="font-label-sm text-label-sm bg-secondary-fixed text-on-secondary-fixed px-2 py-0.5 rounded font-bold">-15% DEMO</span>
+</div>
+<p class="font-label-sm text-label-sm text-on-surface-variant mt-1">
+                Hasta 3 cuotas sin intereses de <strong>S/ 12.66</strong> con tarjetas BBVA y BCP
+              </p>
+</div>
+<!-- Demo Peruvian Badges -->
+<div class="flex items-center gap-2">
+<div class="bg-surface-container-lowest px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>
+<span class="font-label-sm text-label-sm font-bold text-secondary">Yape / Plin</span>
+</div>
+<div class="bg-surface-container-lowest px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm">
+<span class="material-symbols-outlined text-sm text-primary">local_shipping</span>
+<span class="font-label-sm text-label-sm font-bold text-primary">Pago Contraentrega</span>
+</div>
+</div>
+</div>
+<!-- Add to Cart & Controls -->
+<div class="space-y-4">
+<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+<!-- Quantity Stepper -->
+<div class="flex items-center justify-between bg-surface-container px-3 py-2 rounded-xl w-full sm:w-36">
+<button aria-label="Reducir cantidad" class="w-8 h-8 rounded-lg bg-surface-container-lowest text-primary font-bold flex items-center justify-center hover:bg-surface-variant transition-colors" onclick="decrementProductQty()" type="button">
+<span class="material-symbols-outlined text-base">remove</span>
+</button>
+<span class="font-title-book text-title-book text-primary px-3" id="product-quantity-display">1</span>
+<button aria-label="Aumentar cantidad" class="w-8 h-8 rounded-lg bg-surface-container-lowest text-primary font-bold flex items-center justify-center hover:bg-surface-variant transition-colors" onclick="incrementProductQty()" type="button">
+<span class="material-symbols-outlined text-base">add</span>
+</button>
+</div>
+<!-- Action Buttons -->
+<button class="flex-1 bg-secondary text-on-secondary px-6 py-3.5 rounded-xl font-bold font-title-book text-title-book flex items-center justify-center gap-2 hover:bg-secondary/90 transition-all shadow-md active:scale-[0.99]" onclick="addProductToCart()" type="button">
+<span class="material-symbols-outlined">add_shopping_cart</span>
+<span>Agregar al Carrito</span>
+</button>
+<button class="bg-primary hover:bg-secondary text-on-primary px-6 py-3.5 rounded-xl font-bold font-title-book text-title-book transition-all shadow-md active:scale-[0.99] flex items-center justify-center gap-2 group" onclick="buyNowShortcut()" type="button"><span class="material-symbols-outlined text-xl group-hover:translate-x-0.5 transition-transform">bolt</span><span>Comprar Ahora</span></button>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm px-1">
+<span class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span id="stock-feedback">Quedan 4 unidades en el stock de Lima</span>
+</span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-sm">schedule</span> Despacho el mismo día si pides antes de las 14:00
+              </span>
+</div>
+</div>
+<!-- Editorial Synopsis -->
+<div class="pt-4 space-y-3">
+<h3 class="font-headline-sm text-headline-sm text-primary">Sinopsis Oficial</h3>
+<p class="font-body-md text-body-md text-on-surface leading-relaxed" id="product-synopsis">
+              Japón, era Taisho. Tanjiro Kamado es un joven de buen corazón que vive pacíficamente vendiendo carbón para mantener a su familia en las montañas. Un día, su vida cambia drásticamente cuando descubre que toda su familia ha sido masacrada por un demonio sanguinario. La única sobreviviente es su hermana menor Nezuko, quien ha sido convertida en un demonio pero aún conserva vestigios de humanidad. Con determinación inquebrantable, Tanjiro emprende un peligroso viaje como cazador de demonios para encontrar la cura y vengar a su linaje.
+            </p>
+</div>
+<!-- Technical Specs Matrix -->
+<div class="pt-2">
+<h3 class="font-headline-sm text-headline-sm text-primary mb-3">Ficha Técnica &amp; Edición</h3>
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-3 font-body-md text-body-md">
+<div class="bg-surface-container-low p-3 rounded-lg">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Formato</span>
+<span class="font-semibold text-on-surface" id="spec-format">Rústica c/ Sobrecubierta</span>
+</div>
+<div class="bg-surface-container-low p-3 rounded-lg">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Páginas</span>
+<span class="font-semibold text-on-surface" id="spec-pages">192 (B/N)</span>
+</div>
+<div class="bg-surface-container-low p-3 rounded-lg">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Idioma</span>
+<span class="font-semibold text-on-surface" id="spec-language">Español (Panini)</span>
+</div>
+<div class="bg-surface-container-low p-3 rounded-lg">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Dimensiones</span>
+<span class="font-semibold text-on-surface" id="spec-dimensions">11.5 x 17.5 cm</span>
+</div>
+<div class="bg-surface-container-low p-3 rounded-lg">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Géneros</span>
+<span class="font-semibold text-on-surface" id="spec-genre">Shonen, Acción, Fantasía</span>
+</div>
+<div class="bg-surface-container-low p-3 rounded-lg">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">ISBN</span>
+<span class="font-semibold text-on-surface" id="spec-isbn">978-607-634-884-0</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Related Items Carousel / Grid -->
+<div class="space-y-4">
+<div class="flex items-center justify-between">
+<h3 class="font-headline-md text-headline-md text-primary tracking-tight">Lectores también compraron</h3>
+<span class="font-label-sm text-label-sm text-secondary font-bold">Manga Shonen &amp; Seinen</span>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+<!-- Related 1 -->
+<div class="bg-surface-container-lowest p-4 rounded-xl shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow">
+<div class="relative aspect-[2/3] w-full rounded-lg overflow-hidden bg-surface-container-high mb-3">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Cover of Jujutsu Kaisen volume 1 Yuji Itadori and Sukuna finger dynamic dark fantasy shonen purple palette contrast" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA08jRdbgAnQQS5AKtOH-ieUoMn-3qtwfEjb-ytCZ5unnASL5kAE4RJNRZHjJi1xBvh0jzwAaIF1jAFq1v4xrD9AbgFOSDWM23EyS_XbVuO9E4WoDC8DhYKY0YqQsql9PhRFV-uob37_MR-cRnTbKRlHixUW7xHaEfO7KNyGn7jq7xuAZJ45p587YxNh__pulFapn03h1PDhiM6R2H98WodaFU3VxNK9acY-ae_Zrs"/>
+<span class="absolute top-2 left-2 font-label-sm text-label-sm bg-surface-container-lowest/90 px-2 py-0.5 rounded font-semibold text-primary">Vol. 01</span>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Gege Akutami</span>
+<h4 class="font-title-book text-title-book text-primary line-clamp-1">Jujutsu Kaisen — 01</h4>
+<div class="flex items-center justify-between mt-2">
+<span class="font-price-sm text-price-sm text-primary">S/ 39.00</span>
+<button class="p-1.5 rounded-lg bg-secondary-fixed text-on-secondary-fixed hover:bg-secondary hover:text-on-secondary transition-colors" onclick="quickAddRelated('Jujutsu Kaisen — 01', 'MNG-012', 39.00, 'Jujutsu Kaisen cover')" title="Agregar al carrito" type="button">
+<span class="material-symbols-outlined text-base">add_shopping_cart</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Related 2 -->
+<div class="bg-surface-container-lowest p-4 rounded-xl shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow">
+<div class="relative aspect-[2/3] w-full rounded-lg overflow-hidden bg-surface-container-high mb-3">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Cover of One Piece volume 1 Romance Dawn Monkey D Luffy on wooden dinghy blue sky adventure anime comic book" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB6IKIw6scXXvIZOyvu1LZg8VWiR7iUyW-4zYxEbb4BktXLDIiWsJToNs01N3Z94Cpl1OoRm7I8D9cWRRkwtWVUBRkFle-1PmB-xw-Hnz7OQc-AC1W2jQPqpSe1CYvLBZCx7iNg0GWS4Kh-Hubn0ovrbYG823z8E4N2vF-qSU00Hlgb8hXSvvuwmvyeiaNBJcJOHgKoTpskeKh0PVXz-tlh8EZgPwEKnfXi299xlok"/>
+<span class="absolute top-2 left-2 font-label-sm text-label-sm bg-surface-container-lowest/90 px-2 py-0.5 rounded font-semibold text-primary">Vol. 01</span>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Eiichiro Oda</span>
+<h4 class="font-title-book text-title-book text-primary line-clamp-1">One Piece: Romance Dawn</h4>
+<div class="flex items-center justify-between mt-2">
+<span class="font-price-sm text-price-sm text-primary">S/ 36.00</span>
+<button class="p-1.5 rounded-lg bg-secondary-fixed text-on-secondary-fixed hover:bg-secondary hover:text-on-secondary transition-colors" onclick="quickAddRelated('One Piece: Romance Dawn', 'MNG-001', 36.00, 'One Piece cover')" title="Agregar al carrito" type="button">
+<span class="material-symbols-outlined text-base">add_shopping_cart</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Related 3 -->
+<div class="bg-surface-container-lowest p-4 rounded-xl shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow">
+<div class="relative aspect-[2/3] w-full rounded-lg overflow-hidden bg-surface-container-high mb-3">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Cover of Chainsaw Man volume 1 Denji with chainsaw head dark humorous grunge aesthetic neon crimson accents" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCg2y9cA1R5XMZHm0LkP_28SZxnwVCSTwxnyuE2E2MJgdlUU7lsnGamu5gTtG4ci_9dX0-ykQ12Wccka9BLEnSpHQAaJMIeeK627r3Zb6YzYa1jeDDmmEThFo4-CbDLIqncB5BgxRgH0e2YYrDG2sMq6tOVNtwFdRZpfftzjuGR60nikSKHeeS-y13kJsfw-DMEJky1jYxqjpJc9GfpsHynes7tUHRwr_wvPBIpRlE"/>
+<span class="absolute top-2 left-2 font-label-sm text-label-sm bg-surface-container-lowest/90 px-2 py-0.5 rounded font-semibold text-primary">Vol. 01</span>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Tatsuki Fujimoto</span>
+<h4 class="font-title-book text-title-book text-primary line-clamp-1">Chainsaw Man — 01</h4>
+<div class="flex items-center justify-between mt-2">
+<span class="font-price-sm text-price-sm text-primary">S/ 38.00</span>
+<button class="p-1.5 rounded-lg bg-secondary-fixed text-on-secondary-fixed hover:bg-secondary hover:text-on-secondary transition-colors" onclick="quickAddRelated('Chainsaw Man — 01', 'MNG-044', 38.00, 'Chainsaw Man cover')" title="Agregar al carrito" type="button">
+<span class="material-symbols-outlined text-base">add_shopping_cart</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- RIGHT SIDE: LIVE CART & CHECKOUT DRAWER (5 cols) -->
+<div class="lg:col-span-5 flex flex-col gap-6 sticky top-40" id="checkout-panel">
+<!-- Cart Card Container -->
+<div class="bg-surface-container-lowest rounded-xl shadow-md p-6 space-y-5">
+<div class="flex items-center justify-between pb-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary">shopping_bag</span>
+<h2 class="font-headline-sm text-headline-sm text-primary">Tu Pedido Actual</h2>
+</div>
+<span class="font-label-sm text-label-sm bg-secondary-fixed text-on-secondary-fixed px-2 py-0.5 rounded-full font-bold" id="cart-item-count-badge">3 artículos</span>
+</div>
+<!-- Free Shipping Tracker -->
+<div class="bg-surface-container-low p-3.5 rounded-lg space-y-2">
+<div class="flex items-center justify-between font-label-sm text-label-sm">
+<span class="flex items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined text-sm text-secondary">local_shipping</span>
+<span>Envío gratis desde S/ 150.00</span>
+</span>
+<span class="font-bold text-secondary" id="shipping-progress-text">Faltan S/ 63.50</span>
+</div>
+<div class="w-full bg-surface-variant h-2 rounded-full overflow-hidden">
+<div class="bg-secondary h-full transition-all duration-300" id="shipping-progress-bar" style="width: 57.6667%;"></div>
+</div>
+</div>
+<!-- Dynamic Cart Items List -->
+<div class="space-y-3 max-h-72 overflow-y-auto pr-1" id="cart-items-container"><div class="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-surface-container-low hover:bg-surface-variant/50 transition-colors">
+<div class="w-14 h-16 rounded-lg overflow-hidden shrink-0 shadow-sm"><img alt="Demon Slayer Vol 1" class="w-14 h-16 object-cover rounded-lg" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDrnial9TMIeKXaj7Ysxf22PdGBup_4BgANuBuef9IJ_fAuoa5AIWMNz9-9Uea6j83-Td8wIpy0zNpPYbzsu7_dBIjCvrL1CspA1tSnnevtw5nn2OPqB7JIFlKfQoD938LrQiPI6d-SCopWWpYZ6tfMK_yvw0RvkwQZck-WTw8LJpWbHWzkoBniLMzRZLSjt231tNW3ue-efwHkev9317uaeRx2T3Jmg1GSIEhsG8I"/></div>
+<div class="flex-1 min-w-0">
+<h4 class="font-label-md text-label-md text-primary font-bold truncate">Demon Slayer: Kimetsu no Yaiba — 01</h4>
+<div class="flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>SKU: MNG-003</span>
+<span>•</span>
+<span class="text-primary font-semibold">S/ 38.00</span>
+</div>
+</div>
+<div class="w-14 h-16 rounded-lg overflow-hidden shrink-0 shadow-sm"><img alt="Demon Slayer Vol 1" class="w-14 h-16 object-cover rounded-lg" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDrnial9TMIeKXaj7Ysxf22PdGBup_4BgANuBuef9IJ_fAuoa5AIWMNz9-9Uea6j83-Td8wIpy0zNpPYbzsu7_dBIjCvrL1CspA1tSnnevtw5nn2OPqB7JIFlKfQoD938LrQiPI6d-SCopWWpYZ6tfMK_yvw0RvkwQZck-WTw8LJpWbHWzkoBniLMzRZLSjt231tNW3ue-efwHkev9317uaeRx2T3Jmg1GSIEhsG8I"/></div>
+</div><div class="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-surface-container-low hover:bg-surface-variant/50 transition-colors">
+<div class="w-14 h-16 rounded-lg overflow-hidden shrink-0 shadow-sm"><img alt="Tokyo Revengers Vol 2" class="w-14 h-16 object-cover rounded-lg" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAgfKxkeaVguvaM4xcGGZlVuOYlLTf-p9R03CQd0gCHYp_aY8Niw706yf8hApGqlNBtsoLFtKY6M2sgMLe2T9Qk8IPniNESOxxBRKLO8hJogfKjeUJ1VsyRpzDKbnZthTakMEHPIDjtMNDZIE1tjX260E-JJ3Lct2ccxb3Sy2xQcw4F4YE1G4mAPut_7ptit6X6POmcnAuNSNvpY5Meirb7Yf4mBT1ZSXeIKGqdnSw"/></div>
+<div class="flex-1 min-w-0">
+<h4 class="font-label-md text-label-md text-primary font-bold truncate">Tokyo Revengers — Vol. 02</h4>
+<div class="flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>SKU: MNG-087</span>
+<span>•</span>
+<span class="text-primary font-semibold">S/ 42.50</span>
+</div>
+</div>
+<div class="w-14 h-16 rounded-lg overflow-hidden shrink-0 shadow-sm"><img alt="Tokyo Revengers Vol 2" class="w-14 h-16 object-cover rounded-lg" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAgfKxkeaVguvaM4xcGGZlVuOYlLTf-p9R03CQd0gCHYp_aY8Niw706yf8hApGqlNBtsoLFtKY6M2sgMLe2T9Qk8IPniNESOxxBRKLO8hJogfKjeUJ1VsyRpzDKbnZthTakMEHPIDjtMNDZIE1tjX260E-JJ3Lct2ccxb3Sy2xQcw4F4YE1G4mAPut_7ptit6X6POmcnAuNSNvpY5Meirb7Yf4mBT1ZSXeIKGqdnSw"/></div>
+</div><div class="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-surface-container-low hover:bg-surface-variant/50 transition-colors">
+<div class="w-14 h-16 rounded-lg overflow-hidden shrink-0 shadow-sm"><img alt="Separador Magnético" class="w-14 h-16 object-cover rounded-lg" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBlUhLK5KlIR3SzswoimsSF3RmvMk4OsosPtrT31hOayxo6GBmPSgHwRttKvp6TUHUHzkWyQY0xsHqlTUrd7CAWkJdOh2uvNDFVz72Rtlk13KnwhEkRzwrt-FHO0Ed-Up1_708a-Ubtv9vUomy3NkmbIMVz7FhRBHttqyjI1cVYRKRhX3wCFrae5kWqo5W7QqmdUTdMowSBVIulXCBiAGjKAeHyue0IIOrAJLhU7zc"/></div>
+<div class="flex-1 min-w-0">
+<h4 class="font-label-md text-label-md text-primary font-bold truncate">Separador Magnético Manga Ed.</h4>
+<div class="flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>SKU: ACC-002</span>
+<span>•</span>
+<span class="text-primary font-semibold">S/ 6.00</span>
+</div>
+</div>
+<div class="w-14 h-16 rounded-lg overflow-hidden shrink-0 shadow-sm"><img alt="Separador Magnético" class="w-14 h-16 object-cover rounded-lg" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBlUhLK5KlIR3SzswoimsSF3RmvMk4OsosPtrT31hOayxo6GBmPSgHwRttKvp6TUHUHzkWyQY0xsHqlTUrd7CAWkJdOh2uvNDFVz72Rtlk13KnwhEkRzwrt-FHO0Ed-Up1_708a-Ubtv9vUomy3NkmbIMVz7FhRBHttqyjI1cVYRKRhX3wCFrae5kWqo5W7QqmdUTdMowSBVIulXCBiAGjKAeHyue0IIOrAJLhU7zc"/></div>
+</div></div>
+<!-- Price Calculation Breakdown -->
+<div class="pt-3 space-y-2 font-body-md text-body-md"><div class="flex items-center justify-between text-on-surface-variant"><span>Subtotal neto (Base imponible 82%):</span><span class="font-mono font-semibold text-on-surface" id="cart-base-subtotal">S/ 69.07</span></div><div class="flex items-center justify-between text-on-surface-variant"><span>IGV discriminado (18% SUNAT):</span><span class="font-mono font-semibold text-on-surface" id="cart-igv">S/ 12.43</span></div><div class="flex items-center justify-between text-on-surface-variant"><span>Subtotal productos (con IGV):</span><span class="font-semibold text-on-surface" id="cart-subtotal">S/ 86.50</span></div><div class="flex items-center justify-between text-on-surface-variant"><span class="flex items-center gap-1"><span>Costo de envío estimado</span><span class="font-label-sm text-label-sm bg-surface-container px-1.5 rounded" id="destination-tag">Lima Met.</span></span><span class="font-semibold text-on-surface" id="cart-shipping">S/ 10.00</span></div><div class="flex items-center justify-between text-secondary font-label-sm text-label-sm"><span class="flex items-center gap-1"><span class="material-symbols-outlined text-sm">confirmation_number</span> Cupón aplicado (BIENVENIDA)</span><span class="font-bold" id="cart-discount">- S/ 5.00</span></div><div class="pt-3 border-t border-surface-container flex items-baseline justify-between"><div><span class="font-title-book text-title-book text-primary block">Total a Pagar</span><span class="font-label-sm text-label-sm text-on-surface-variant">Incluye IGV (18%) y comprobante electrónico</span></div><span class="font-display-lg text-headline-lg text-primary font-extrabold" id="cart-grand-total">S/ 91.50</span></div></div>
+</div>
+<!-- Checkout Form Container (Peruvian Standard) -->
+<div class="bg-surface-container-lowest rounded-xl shadow-md p-6 space-y-5">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary">local_shipping</span>
+<h3 class="font-headline-sm text-headline-sm text-primary">Datos de Entrega (Perú)</h3>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Paso 2 de 2</span>
+</div>
+<form class="space-y-4 font-body-md text-body-md" id="checkout-form" onsubmit="processOrder(event)"><div class="bg-surface-container-low p-4 rounded-xl border border-surface-container space-y-3"><div class="flex items-center justify-between"><span class="font-label-sm text-label-sm text-secondary font-bold uppercase tracking-wider flex items-center gap-1.5"><span class="material-symbols-outlined text-base">receipt_long</span> Facturación Electrónica SUNAT</span><span class="font-label-sm text-label-sm bg-surface-container px-2 py-0.5 rounded text-on-surface-variant font-mono">Validez Fiscal</span></div><div class="grid grid-cols-2 gap-2.5"><label class="flex items-center gap-2.5 p-3 rounded-lg bg-surface-container-lowest border border-surface-container cursor-pointer hover:bg-surface-container-high transition-colors"><input checked="" class="text-secondary focus:ring-0" name="invoiceType" onchange="document.getElementById('billing-factura-container').classList.add('hidden'); document.getElementById('billing-boleta-container').classList.remove('hidden');" type="radio" value="boleta"/><div class="flex flex-col"><span class="font-label-sm text-label-sm font-bold text-primary">Boleta Electrónica</span><span class="text-xs text-on-surface-variant">Persona Natural (DNI)</span></div></label><label class="flex items-center gap-2.5 p-3 rounded-lg bg-surface-container-lowest border border-surface-container cursor-pointer hover:bg-surface-container-high transition-colors"><input class="text-secondary focus:ring-0" name="invoiceType" onchange="document.getElementById('billing-factura-container').classList.remove('hidden'); document.getElementById('billing-boleta-container').classList.add('hidden');" type="radio" value="factura"/><div class="flex flex-col"><span class="font-label-sm text-label-sm font-bold text-primary">Factura con RUC</span><span class="text-xs text-on-surface-variant">Empresa / RUC 10 o 20</span></div></label></div><div class="space-y-3 pt-2" id="billing-boleta-container"><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-label-sm text-label-sm text-on-surface-variant mb-1" for="buyer-doc">DNI o Carné de Extranjería *</label><input class="w-full bg-surface-container-lowest px-3 py-2 rounded-lg text-on-surface focus:outline-none shadow-sm" id="buyer-doc" maxlength="12" placeholder="8 dígitos DNI" required="" type="text" value="72849102"/></div><div><label class="block font-label-sm text-label-sm text-on-surface-variant mb-1" for="buyer-name">Nombres y Apellidos *</label><input class="w-full bg-surface-container-lowest px-3 py-2 rounded-lg text-on-surface focus:outline-none shadow-sm" id="buyer-name" placeholder="Ej. Carlos Mendoza Paredes" required="" type="text" value="Carlos Mendoza Paredes"/></div></div></div><div class="hidden space-y-3 pt-2" id="billing-factura-container"><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-label-sm text-label-sm text-on-surface-variant mb-1">RUC (11 dígitos) *</label><input class="w-full bg-surface-container-lowest px-3 py-2 rounded-lg text-on-surface focus:outline-none shadow-sm" maxlength="11" placeholder="20601234567" type="text"/></div><div><label class="block font-label-sm text-label-sm text-on-surface-variant mb-1">Razón Social Registrada *</label><input class="w-full bg-surface-container-lowest px-3 py-2 rounded-lg text-on-surface focus:outline-none shadow-sm" placeholder="Ej. Lectores Asociados S.A.C." type="text"/></div></div><div><label class="block font-label-sm text-label-sm text-on-surface-variant mb-1">Dirección Fiscal Registrada *</label><input class="w-full bg-surface-container-lowest px-3 py-2 rounded-lg text-on-surface focus:outline-none shadow-sm" placeholder="Av. Arequipa 2450, Lince, Lima" type="text"/></div></div></div><div class="space-y-3"><div><label class="block font-label-sm text-label-sm text-on-surface-variant mb-1" for="buyer-email">Correo Electrónico (Para envío de XML y PDF) *</label><input class="w-full bg-surface-container-low px-3 py-2 rounded-lg text-on-surface focus:outline-none focus:bg-surface-container-lowest shadow-sm" id="buyer-email" placeholder="cmendoza@ejemplo.pe" required="" type="email" value="cmendoza@ejemplo.pe"/></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-label-sm text-label-sm text-on-surface-variant mb-1" for="buyer-phone">Teléfono Móvil (WhatsApp de entrega) *</label><input class="w-full bg-surface-container-low px-3 py-2 rounded-lg text-on-surface focus:outline-none focus:bg-surface-container-lowest shadow-sm" id="buyer-phone" placeholder="987 654 321" required="" type="tel" value="987 654 321"/></div><div><label class="block font-label-sm text-label-sm text-on-surface-variant mb-1" for="dept-select">Departamento / Destino *</label><select class="w-full bg-surface-container-low px-3 py-2 rounded-lg text-on-surface focus:outline-none focus:bg-surface-container-lowest shadow-sm cursor-pointer" id="dept-select" onchange="updateShippingRegion()"><option selected="" value="lima">Lima Metropolitana</option><option value="callao">Callao</option><option value="arequipa">Arequipa</option><option value="cusco">Cusco</option><option value="trujillo">La Libertad (Trujillo)</option></select></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-label-sm text-label-sm text-on-surface-variant mb-1" for="buyer-dist">Distrito *</label><input class="w-full bg-surface-container-low px-3 py-2 rounded-lg text-on-surface focus:outline-none focus:bg-surface-container-lowest shadow-sm" id="buyer-dist" placeholder="Ej. Miraflores, San Isidro..." required="" type="text" value="Miraflores"/></div><div><label class="block font-label-sm text-label-sm text-on-surface-variant mb-1" for="buyer-address">Dirección de Envío *</label><input class="w-full bg-surface-container-low px-3 py-2 rounded-lg text-on-surface focus:outline-none focus:bg-surface-container-lowest shadow-sm" id="buyer-address" placeholder="Calle, número, dpto..." required="" type="text" value="Calle Los Pinos 240, Dpto 501"/></div></div></div><div class="pt-2 space-y-2"><span class="font-label-sm text-label-sm text-secondary font-bold uppercase tracking-wider block">Método de Pago (Demostración)</span><label class="flex items-center gap-3 p-3 rounded-lg bg-surface-container-low cursor-pointer hover:bg-surface-variant transition-colors"><input checked="" class="text-secondary focus:ring-0" name="paymentMethod" type="radio" value="yape-plin"/><div class="flex-1"><span class="font-title-book text-title-book text-primary block">Billetera Digital (Yape / Plin / BCP)</span><span class="font-label-sm text-label-sm text-on-surface-variant">Transferencia instantánea sin comisiones (Lab TECSUP)</span></div><span class="material-symbols-outlined text-secondary">qr_code_scanner</span></label><label class="flex items-center gap-3 p-3 rounded-lg bg-surface-container-low cursor-pointer hover:bg-surface-variant transition-colors"><input class="text-secondary focus:ring-0" name="paymentMethod" type="radio" value="contraentrega"/><div class="flex-1"><span class="font-title-book text-title-book text-primary block">Pago Contra Entrega</span><span class="font-label-sm text-label-sm text-on-surface-variant">Paga al recibir en efectivo o POS móvil en Lima</span></div><span class="material-symbols-outlined text-primary">payments</span></label></div><div class="p-3 bg-secondary-fixed/50 rounded-lg flex items-start gap-2 text-on-secondary-fixed"><span class="material-symbols-outlined text-base text-secondary shrink-0">school</span><p class="font-label-sm text-label-sm">Ambiente de pruebas TECSUP Lab 13: La orden se simulará localmente y transmitirá el estado al registro administrativo.</p></div><button class="w-full bg-primary text-on-primary py-4 rounded-xl font-bold font-title-book text-title-book hover:bg-secondary transition-colors shadow-lg flex items-center justify-center gap-2 active:scale-[0.99]" id="btn-submit-order" type="submit"><span class="material-symbols-outlined">verified</span><span>Confirmar Pedido (Soles S/.)</span></button></form>
+</div>
+</div>
+</div>
+</div>
+<!-- Interactive Order Completed Modal Overlay -->
+<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary/60 backdrop-blur-md hidden opacity-0 transition-opacity duration-300" id="success-modal">
+<div class="bg-surface-container-lowest max-w-lg w-full rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6 relative transform transition-transform duration-300 scale-95" id="modal-content">
+<div class="text-center space-y-2">
+<div class="w-16 h-16 bg-secondary-fixed text-secondary rounded-full flex items-center justify-center mx-auto mb-2 shadow-inner">
+<span class="material-symbols-outlined text-3xl">check_circle</span>
+</div>
+<span class="font-label-sm text-label-sm bg-secondary text-on-secondary px-3 py-1 rounded-full font-bold">¡Pedido Confirmado con Éxito!</span>
+<h3 class="font-headline-lg text-headline-lg text-primary tracking-tight">Gracias por leer con CALIFORNIA</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+          Tu orden ha sido registrada en la base de datos empresarial y asignada al centro de distribución en Lima.
+        </p>
+</div>
+<div class="bg-surface-container-low p-4 rounded-xl space-y-2 font-body-md text-body-md">
+<div class="flex justify-between">
+<span class="text-on-surface-variant">Código de Pedido:</span>
+<span class="font-bold text-primary font-mono" id="modal-order-code">#CAL-2025-0842</span>
+</div>
+<div class="flex justify-between">
+<span class="text-on-surface-variant">Comprador:</span>
+<span class="font-semibold text-on-surface" id="modal-order-buyer">Carlos Mendoza</span>
+</div>
+<div class="flex justify-between">
+<span class="text-on-surface-variant">Destino de entrega:</span>
+<span class="font-semibold text-on-surface" id="modal-order-location">Miraflores, Lima</span>
+</div>
+<div class="flex justify-between">
+<span class="text-on-surface-variant">Monto Cobrado:</span>
+<span class="font-bold text-secondary text-title-book" id="modal-order-total">S/ 129.50</span>
+</div>
+<div class="flex justify-between">
+<span class="text-on-surface-variant">Método Demostrativo:</span>
+<span class="font-semibold text-on-surface" id="modal-order-payment">Yape / Plin</span>
+</div>
+</div>
+<div class="flex flex-col sm:flex-row gap-3 pt-2">
+<a class="flex-1 bg-surface-container-high text-primary hover:bg-surface-variant py-3 rounded-xl font-label-md text-label-md font-bold text-center transition-colors flex items-center justify-center gap-1.5" data-path="admin-dashboard" href="#">
+<span class="material-symbols-outlined text-sm text-secondary">terminal</span> Ver en Panel Admin
+        </a>
+<button class="flex-1 bg-primary text-on-primary hover:bg-secondary py-3 rounded-xl font-label-md text-label-md font-bold transition-colors" onclick="closeSuccessModal()">
+          Continuar Comprando
+        </button>
+</div>
+</div>
+</div>
+<!-- Interactive Quick Preview Modal for Product Image -->
+<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary/75 backdrop-blur-md hidden opacity-0 transition-opacity duration-200" id="preview-modal">
+<div class="relative max-w-2xl w-full bg-surface-container-lowest rounded-xl p-4 shadow-2xl flex flex-col items-center">
+<button aria-label="Cerrar modal" class="absolute top-4 right-4 p-2 rounded-full bg-surface-container text-primary hover:bg-surface-variant" onclick="closePreviewModal()">
+<span class="material-symbols-outlined text-base">close</span>
+</button>
+<div class="aspect-[2/3] max-h-[768px] w-auto overflow-hidden rounded-lg mt-4">
+<img class="w-full h-full object-contain" data-alt="High resolution detailed cover art inspection view showing paper textures and vibrant inks" id="enlarged-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC_nusR0twaMIM5wKuR6FFWCo1zlOMxD1Be7l1K2qXhx2iSIkFOvV-WfmQ5nFAfL_mUwA8wZXHOqqSFYXbKMVMxc9YomQNJHNw2E9KdAm9Ixaa5DFbJhxLia42n3QYYeIWv8L6FNm2Y8aQ4b48B7k5kC4grJ7B4hOUqBRt3FYwZjiB3dlIVVIKC_UxTTWOrw090aGC8KWg7Ua8wS0tRouCqrweLpT8DtMnUXLlAKpA"/>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-3">Vista de detalle editorial en alta definición</span>
+</div>
+</div>
+<!-- Toast Notification System -->
+<div class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none" id="toast-container"></div>
+<!-- Inline Core Behavior Script -->
+<script>
+    // State storage for dynamic operations
+    const catalogDB = {
+      'demon-slayer': {
+        title: 'Demon Slayer: Kimetsu no Yaiba — Vol. 01',
+        shortTitle: 'Demon Slayer — 01',
+        sku: 'MNG-003-PE',
+        author: 'Koyoharu Gotouge',
+        publisher: 'Panini Manga / Shueisha',
+        price: 38.00,
+        prevPrice: 45.00,
+        stock: 4,
+        synopsis: 'Japón, era Taisho. Tanjiro Kamado es un joven de buen corazón que vive pacíficamente vendiendo carbón para mantener a su familia en las montañas. Un día, su vida cambia drásticamente cuando descubre que toda su familia ha sido masacrada por un demonio sanguinario. La única sobreviviente es su hermana menor Nezuko, quien ha sido convertida en un demonio pero aún conserva vestigios de humanidad. Con determinación inquebrantable, Tanjiro emprende un peligroso viaje como cazador de demonios para encontrar la cura y vengar a su linaje.',
+        format: 'Rústica c/ Sobrecubierta',
+        pages: '192 (B/N)',
+        language: 'Español (Panini)',
+        dimensions: '11.5 x 17.5 cm',
+        genre: 'Shonen, Acción, Fantasía',
+        isbn: '978-607-634-884-0',
+        badge: 'Últimas 4 unidades'
+      },
+      'cien-anos': {
+        title: 'Cien años de soledad — Edición Conmemorativa',
+        shortTitle: 'Cien años de soledad',
+        sku: 'LIT-089-PE',
+        author: 'Gabriel García Márquez',
+        publisher: 'Literatura Random House',
+        price: 65.00,
+        prevPrice: 78.00,
+        stock: 9,
+        synopsis: 'Muchos años después, frente al pelotón de fusilamiento, el coronel Aureliano Buendía había de recordar aquella tarde remota en que su padre lo llevó a conocer el hielo. Macondo era entonces una aldea de veinte casas de barro y cañabrava construidas a la orilla de un río de aguas diáfanas. La magna obra de la literatura hispanoamericana en formato de lujo.',
+        format: 'Tapa Dura (Hardcover)',
+        pages: '496 págs',
+        language: 'Español',
+        dimensions: '15.0 x 23.0 cm',
+        genre: 'Realismo Mágico, Novela',
+        isbn: '978-843-973-247-1',
+        badge: 'Disponible (9 unidades)'
+      },
+      'watchmen': {
+        title: 'Watchmen: Edición Deluxe DC Comics',
+        shortTitle: 'Watchmen: Deluxe',
+        sku: 'COM-015-PE',
+        author: 'Alan Moore & Dave Gibbons',
+        publisher: 'DC Comics / ECC Ediciones',
+        price: 135.00,
+        prevPrice: 155.00,
+        stock: 2,
+        synopsis: '¿Quién vigila a los vigilantes? Ambientada en una historia alternativa en plena Guerra Fría, la muerte del Comediante desata una investigación liderada por Rorschach que sacudirá los cimientos de la civilización y los dilemas morales del superhéroe contemporáneo.',
+        format: 'Cartoné con barniz selectivo',
+        pages: '416 (A color)',
+        language: 'Español',
+        dimensions: '18.5 x 28.0 cm',
+        genre: 'Novela Gráfica, Superhéroes',
+        isbn: '978-841-790-843-0',
+        badge: 'Últimas 2 unidades'
+      },
+      'sao': {
+        title: 'Sword Art Online 01: Aincrad (Novela Ligera)',
+        shortTitle: 'SAO: Aincrad 01',
+        sku: 'LNV-004-PE',
+        author: 'Reki Kawahara (Ilustr. abec)',
+        publisher: 'Planeta Cómic / Dengeki Bunko',
+        price: 52.00,
+        prevPrice: 59.00,
+        stock: 6,
+        synopsis: 'En el año 2022 se estrena el primer VRMMORPG de inmersión total: Sword Art Online. Sin embargo, diez mil jugadores quedan atrapados por su creador: morir en el juego implica morir en la vida real. Kirito, un jugador en solitario, desafiará los 100 pisos del castillo flotante.',
+        format: 'Rústica con sobrecubierta mate',
+        pages: '256 págs (Color + B/N)',
+        language: 'Español',
+        dimensions: '14.0 x 21.0 cm',
+        genre: 'Isekai, Ciencia Ficción, Aventura',
+        isbn: '978-849-146-248-4',
+        badge: 'Disponible (6 unidades)'
+      }
+    };
+
+    let currentItemKey = 'demon-slayer';
+    let currentQty = 1;
+
+    // Cart Store state initialized with existing demo contents
+    let cart = [
+      { id: 'cart-1', name: 'Demon Slayer: Kimetsu no Yaiba — 01', sku: 'MNG-003', price: 38.00, qty: 1 },
+      { id: 'cart-2', name: 'Tokyo Revengers — Vol. 02', sku: 'MNG-087', price: 42.50, qty: 1 },
+      { id: 'cart-3', name: 'Separador Magnético Manga Ed.', sku: 'ACC-002', price: 6.00, qty: 1 }
+    ];
+
+    function showToast(message, icon = 'check_circle') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'bg-primary text-on-primary px-4 py-3 rounded-xl shadow-xl flex items-center gap-2 pointer-events-auto transition-all transform duration-300 translate-y-4';
+      toast.innerHTML = `<span class="material-symbols-outlined text-secondary text-sm">${icon}</span><span class="font-label-md text-label-md">${message}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => { toast.classList.remove('translate-y-4'); }, 10);
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-4');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function renderCart() {
+      const container = document.getElementById('cart-items-container');
+      container.innerHTML = '';
+
+      if (cart.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 text-on-surface-variant">
+            <span class="material-symbols-outlined text-3xl mb-1 text-outline">remove_shopping_cart</span>
+            <p class="font-body-md text-body-md">Tu carrito está vacío.</p>
+          </div>
+        `;
+      } else {
+        cart.forEach((item, index) => {
+          const itemRow = document.createElement('div');
+          itemRow.className = 'flex items-center justify-between gap-3 p-2.5 rounded-lg bg-surface-container-low hover:bg-surface-variant/50 transition-colors';
+          itemRow.innerHTML = `
+            <div class="w-10 h-14 bg-surface-container rounded overflow-hidden shrink-0">
+              <img src="placeholder" data-alt="Miniature book cover spine preview" class="w-full h-full object-cover">
+            </div>
+            <div class="flex-1 min-w-0">
+              <h4 class="font-label-md text-label-md text-primary font-bold truncate">${item.name}</h4>
+              <div class="flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+                <span>SKU: ${item.sku}</span>
+                <span>•</span>
+                <span class="text-primary font-semibold">S/ ${item.price.toFixed(2)}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <div class="flex items-center bg-surface-container-lowest rounded-md">
+                <button type="button" onclick="modifyCartQty(${index}, -1)" aria-label="Restar 1" class="w-6 h-6 flex items-center justify-center text-on-surface hover:text-secondary font-bold">
+                  -
+                </button>
+                <span class="px-2 font-label-sm text-label-sm font-semibold">${item.qty}</span>
+                <button type="button" onclick="modifyCartQty(${index}, 1)" aria-label="Sumar 1" class="w-6 h-6 flex items-center justify-center text-on-surface hover:text-secondary font-bold">
+                  +
+                </button>
+              </div>
+              <button type="button" onclick="removeCartItem(${index})" aria-label="Eliminar producto" class="p-1 text-on-surface-variant hover:text-error transition-colors">
+                <span class="material-symbols-outlined text-base">delete</span>
+              </button>
+            </div>
+          `;
+          container.appendChild(itemRow);
+        });
+      }
+
+      calculateTotals();
+    }
+
+    function calculateTotals() {
+      const subtotal = cart.reduce((acc, curr) => acc + (curr.price * curr.qty), 0);
+      const totalItems = cart.reduce((acc, curr) => acc + curr.qty, 0);
+
+      // Shipping rate logic based on Dept selection & Free Shipping Threshold (S/ 150)
+      const dept = document.getElementById('dept-select').value;
+      const isProvincia = dept !== 'lima';
+      let baseShippingRate = isProvincia ? 18.00 : 10.00;
+
+      let shippingCost = subtotal >= 150 ? 0.00 : baseShippingRate;
+      if (cart.length === 0) shippingCost = 0.00;
+
+      const discount = subtotal > 0 ? 5.00 : 0.00;
+      const grandTotal = Math.max(0, (subtotal + shippingCost - discount));
+
+      // Update UI elements
+      document.getElementById('cart-subtotal').textContent = `S/ ${subtotal.toFixed(2)}`;
+      document.getElementById('cart-shipping').textContent = shippingCost === 0 && subtotal > 0 ? '¡Gratis!' : `S/ ${shippingCost.toFixed(2)}`;
+      document.getElementById('cart-grand-total').textContent = `S/ ${grandTotal.toFixed(2)}`;
+      document.getElementById('cart-item-count-badge').textContent = `${totalItems} ${totalItems === 1 ? 'artículo' : 'artículos'}`;
+
+      // Free shipping progress tracker
+      const diffToFree = Math.max(0, 150 - subtotal);
+      const progressPercent = Math.min(100, (subtotal / 150) * 100);
+      const progressBar = document.getElementById('shipping-progress-bar');
+      const progressText = document.getElementById('shipping-progress-text');
+
+      progressBar.style.width = `${progressPercent}%`;
+      if (diffToFree === 0 && subtotal > 0) {
+        progressText.textContent = '¡Envío gratuito desbloqueado!';
+        progressText.className = 'font-bold text-secondary flex items-center gap-1';
+      } else {
+        progressText.textContent = `Faltan S/ ${diffToFree.toFixed(2)}`;
+        progressText.className = 'font-bold text-secondary';
+      }
+    }
+
+    function updateShippingRegion() {
+      const deptSelect = document.getElementById('dept-select');
+      const tag = document.getElementById('destination-tag');
+      if (deptSelect.value === 'lima') {
+        tag.textContent = 'Lima Met.';
+      } else {
+        tag.textContent = 'Provincia';
+      }
+      calculateTotals();
+    }
+
+    function modifyCartQty(index, change) {
+      if (!cart[index]) return;
+      cart[index].qty += change;
+      if (cart[index].qty <= 0) {
+        cart.splice(index, 1);
+        showToast('Producto eliminado del carrito');
+      }
+      renderCart();
+    }
+
+    function removeCartItem(index) {
+      cart.splice(index, 1);
+      showToast('Artículo retirado del carrito');
+      renderCart();
+    }
+
+    function incrementProductQty() {
+      const product = catalogDB[currentItemKey];
+      if (currentQty < product.stock) {
+        currentQty++;
+        document.getElementById('product-quantity-display').textContent = currentQty;
+      } else {
+        showToast(`Stock máximo alcanzado (${product.stock} unidades)`, 'info');
+      }
+    }
+
+    function decrementProductQty() {
+      if (currentQty > 1) {
+        currentQty--;
+        document.getElementById('product-quantity-display').textContent = currentQty;
+      }
+    }
+
+    function addProductToCart() {
+      const p = catalogDB[currentItemKey];
+      const existing = cart.find(item => item.sku === p.sku);
+
+      if (existing) {
+        if (existing.qty + currentQty <= p.stock) {
+          existing.qty += currentQty;
+          showToast(`Se agregaron ${currentQty} unidad(es) de ${p.shortTitle}`);
+        } else {
+          showToast(`Límite de stock excedido (${p.stock} unid. máx)`, 'warning');
+        }
+      } else {
+        cart.push({
+          id: 'cart-' + Date.now(),
+          name: p.title,
+          sku: p.sku,
+          price: p.price,
+          qty: currentQty
+        });
+        showToast(`"${p.shortTitle}" agregado a tu carrito`);
+      }
+
+      currentQty = 1;
+      document.getElementById('product-quantity-display').textContent = '1';
+      renderCart();
+    }
+
+    function buyNowShortcut() {
+      addProductToCart();
+      const checkoutPanel = document.getElementById('checkout-panel');
+      checkoutPanel.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function quickAddRelated(title, sku, price, altDesc) {
+      const existing = cart.find(item => item.sku === sku);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({
+          id: 'cart-' + Date.now(),
+          name: title,
+          sku: sku,
+          price: price,
+          qty: 1
+        });
+      }
+      showToast(`${title} agregado al carrito`);
+      renderCart();
+    }
+
+    function changeCoverImage(index) {
+      const buttons = document.querySelectorAll('.thumbnail-btn');
+      buttons.forEach(btn => btn.classList.remove('ring-2', 'ring-secondary'));
+      if (buttons[index]) {
+        buttons[index].classList.add('ring-2', 'ring-secondary');
+      }
+      showToast('Perspectiva de portada actualizada', 'visibility');
+    }
+
+    function openPreviewModal() {
+      const modal = document.getElementById('preview-modal');
+      modal.classList.remove('hidden');
+      setTimeout(() => modal.classList.remove('opacity-0'), 10);
+    }
+
+    function closePreviewModal() {
+      const modal = document.getElementById('preview-modal');
+      modal.classList.add('opacity-0');
+      setTimeout(() => modal.classList.add('hidden'), 200);
+    }
+
+    function processOrder(e) {
+      e.preventDefault();
+
+      if (cart.length === 0) {
+        showToast('Agrega al menos un artículo para finalizar', 'warning');
+        return;
+      }
+
+      const buyerName = document.getElementById('buyer-name').value;
+      const dept = document.getElementById('dept-select').options[document.getElementById('dept-select').selectedIndex].text;
+      const dist = document.getElementById('buyer-dist').value;
+      const grandTotal = document.getElementById('cart-grand-total').textContent;
+      const paymentMethod = document.querySelector('input[name="paymentMethod"]:checked').value;
+      
+      const orderCode = '#CAL-2025-' + Math.floor(1000 + Math.random() * 9000);
+
+      // Populate confirmation modal
+      document.getElementById('modal-order-code').textContent = orderCode;
+      document.getElementById('modal-order-buyer').textContent = buyerName;
+      document.getElementById('modal-order-location').textContent = `${dist}, ${dept}`;
+      document.getElementById('modal-order-total').textContent = grandTotal;
+      document.getElementById('modal-order-payment').textContent = paymentMethod === 'yape-plin' ? 'Yape / Plin / BCP' : 'Pago Contraentrega';
+
+      // Open Modal
+      const modal = document.getElementById('success-modal');
+      const content = document.getElementById('modal-content');
+      modal.classList.remove('hidden');
+      setTimeout(() => {
+        modal.classList.remove('opacity-0');
+        content.classList.remove('scale-95');
+      }, 10);
+
+      // Reset Cart for fresh state
+      cart = [];
+      renderCart();
+      document.getElementById('checkout-form').reset();
+    }
+
+    function closeSuccessModal() {
+      const modal = document.getElementById('success-modal');
+      const content = document.getElementById('modal-content');
+      modal.classList.add('opacity-0');
+      content.classList.add('scale-95');
+      setTimeout(() => modal.classList.add('hidden'), 300);
+    }
+
+    // Switch between demo products
+    document.getElementById('item-switcher').addEventListener('change', function(e) {
+      const key = e.target.value;
+      currentItemKey = key;
+      const p = catalogDB[key];
+
+      document.getElementById('breadcrumb-title').textContent = p.title;
+      document.getElementById('product-title').textContent = p.title;
+      document.getElementById('product-sku').textContent = `SKU: ${p.sku}`;
+      document.getElementById('product-author').textContent = p.author;
+      document.getElementById('product-publisher').textContent = p.publisher;
+      document.getElementById('product-price').textContent = `S/ ${p.price.toFixed(2)}`;
+      document.getElementById('product-prev-price').textContent = `S/ ${p.prevPrice.toFixed(2)}`;
+      document.getElementById('product-synopsis').textContent = p.synopsis;
+      document.getElementById('stock-pill').textContent = p.badge;
+      document.getElementById('stock-feedback').textContent = `Quedan ${p.stock} unidades en el stock de Lima`;
+      
+      document.getElementById('spec-format').textContent = p.format;
+      document.getElementById('spec-pages').textContent = p.pages;
+      document.getElementById('spec-language').textContent = p.language;
+      document.getElementById('spec-dimensions').textContent = p.dimensions;
+      document.getElementById('spec-genre').textContent = p.genre;
+      document.getElementById('spec-isbn').textContent = p.isbn;
+
+      currentQty = 1;
+      document.getElementById('product-quantity-display').textContent = '1';
+      showToast(`Cargado: ${p.shortTitle}`, 'auto_stories');
+    });
+
+    // Initial render
+    renderCart();
+  </script>
+</div></main><footer class="w-full bg-surface-container-low mt-space-xl"><div class="max-w-7xl mx-auto px-6 lg:px-12 py-12"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 mb-10"><div class="space-y-4"><div class="flex items-center gap-3"><img alt="CALIFORNIA" class="h-9 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrAINpuUSAHlWg7xcFhxrHTWZn259r1l6XGZbB7gTzmRj5AjB8JU85zw3qauruaJ1RW1637OWGvqV20W0PgXicHSstLvrFI34koi1H5VeXiWD5l4uGgspIk3e_YrJbqhoMzCGDMsc_Y-TRptDmk_k8et9U6XBw-FagTC7s4lWcp411QWOS4XZK9sxNNWDBqLDI3AY1w4AEUiMcDN8dDNpJ-l5i0UMdt7USWOXNsgFDj-"/><span class="font-title-book text-title-book text-primary font-bold">CALIFORNIA</span></div><p class="font-body-md text-body-md text-on-surface-variant">Librer\u00eda independiente de referencia en Per\u00fa. Especialistas en manga de importaci\u00f3n, novelas ligeras, novela gr\u00e1fica y selecci\u00f3n editorial de culto.</p><div class="flex items-center gap-3 text-secondary pt-2"><span class="material-symbols-outlined cursor-pointer hover:text-primary transition-colors">bookmark_heart</span><span class="material-symbols-outlined cursor-pointer hover:text-primary transition-colors">public</span><span class="material-symbols-outlined cursor-pointer hover:text-primary transition-colors">forum</span><span class="material-symbols-outlined cursor-pointer hover:text-primary transition-colors">mail</span></div></div><div><h4 class="font-title-book text-title-book text-primary mb-4">Cat\u00e1logo Curado</h4><ul class="space-y-2 text-on-surface-variant font-body-md text-body-md"><li><a class="hover:text-primary transition-colors" data-path="mangas" href="#">Mangas Populares &amp; Seinen</a></li><li><a class="hover:text-primary transition-colors" data-path="novelas-ligeras" href="#">Novelas Ligeras (Light Novels)</a></li><li><a class="hover:text-primary transition-colors" data-path="comics" href="#">C\u00f3mics y Novelas Gr\u00e1ficas</a></li><li><a class="hover:text-primary transition-colors" data-path="libros" href="#">Ficci\u00f3n &amp; Literatura Contempor\u00e1nea</a></li><li><a class="hover:text-primary transition-colors" data-path="accesorios" href="#">Separadores &amp; Accesorios</a></li><li><a class="hover:text-primary transition-colors" data-path="ofertas" href="#">Ofertas de Temporada</a></li></ul></div><div><h4 class="font-title-book text-title-book text-primary mb-4">Atenci\u00f3n &amp; Envíos</h4><ul class="space-y-2 text-on-surface-variant font-body-md text-body-md"><li><span class="flex items-center gap-2"><span class="material-symbols-outlined text-sm text-secondary">local_shipping</span> Env\u00edos a Lima y provincias</span></li><li><span class="flex items-center gap-2"><span class="material-symbols-outlined text-sm text-secondary">payments</span> Pago demostraci\u00f3n (Culqi / Yape)</span></li><li><span class="flex items-center gap-2"><span class="material-symbols-outlined text-sm text-secondary">verified_user</span> Garant\u00eda de empaque seguro</span></li><li><a class="hover:text-primary transition-colors flex items-center gap-2" data-path="preguntas-frecuentes" href="#"><span class="material-symbols-outlined text-sm text-secondary">help_outline</span> Preguntas Frecuentes (FAQ)</a></li><li><a class="hover:text-primary transition-colors flex items-center gap-2" data-path="terminos-y-condiciones" href="#"><span class="material-symbols-outlined text-sm text-secondary">description</span> T\u00e9rminos y Devoluciones</a></li></ul></div><div class="space-y-4"><h4 class="font-title-book text-title-book text-primary mb-4">Proyecto Acad\u00e9mico</h4><div class="bg-surface-container p-4 rounded-xl space-y-2"><span class="font-label-sm text-label-sm font-bold bg-secondary-container text-on-secondary-container px-2 py-0.5 rounded-full inline-block">TECSUP Lima</span><p class="font-body-md text-body-md text-on-surface-variant">Laboratorio N.\u00b0 13 \u2014 Desarrollo de Aplicaciones Empresariales.</p><p class="font-label-sm text-label-sm text-on-surface-variant">Prototipo de comercio electr\u00f3nico integral con arquitectura cliente-servidor.</p></div></div></div><div class="pt-8 mt-4 bg-surface-container-low flex flex-col md:flex-row items-center justify-between gap-4 font-label-md text-label-md text-on-surface-variant"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-base">verified</span><span>Copyright \u00a9 CALIFORNIA 2025. Todos los derechos reservados.</span></div><div class="flex items-center gap-4"><span>Moneda oficial: <strong>Soles (S/.)</strong></span><span>Lima, Per\u00fa</span></div></div></div></footer>
+</body></html>
