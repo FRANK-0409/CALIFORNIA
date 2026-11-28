@@ -149,7 +149,7 @@ export const CommunityReviewsSummary: React.FC<CommunityReviewsSummaryProps> = (
         });
 
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || data?.fallback) {
+        if (!res.ok || data?.fallback || typeof data?.summary !== 'string' || !data.summary.trim()) {
           throw new Error(
             typeof data?.error === 'string' && data.error.trim()
               ? data.error
