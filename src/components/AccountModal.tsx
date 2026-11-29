@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   FileDown,
+  FileText,
   Heart,
   LogIn,
   LogOut,
@@ -20,9 +21,9 @@ import {
   KeyRound,
   Loader2,
 } from 'lucide-react';
-import { Order, PageRoute, StoredUserAccount, UserAccount } from '../types';
+import { Order, PageRoute, Product, StoredUserAccount, UserAccount } from '../types';
 import { AvatarImage } from './BrandLogo';
-import { downloadOrderReceiptPdf } from '../utils/pdfReceipt';
+import { downloadDigitalEditionPdf, downloadOrderReceiptPdf } from '../utils/pdfReceipt';
 
 interface AccountModalProps {
   isOpen: boolean;
@@ -33,6 +34,7 @@ interface AccountModalProps {
   account: UserAccount;
   registeredUsers: StoredUserAccount[];
   orders: Order[];
+  products?: Product[];
   wishlistCount: number;
   pushEnabled?: boolean;
   unreadPushCount?: number;
@@ -178,6 +180,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   account,
   registeredUsers,
   orders,
+  products = [],
   wishlistCount,
   pushEnabled = true,
   unreadPushCount = 0,
@@ -1416,14 +1419,32 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                      <span className="text-[15px] font-extrabold text-[#6844c7] dark:text-[#c4b0ff] tabular-nums">
+                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 flex-wrap">
+                      <span className="text-[15px] font-extrabold text-[#6844c7] dark:text-[#c4b0ff] tabular-nums mr-1">
                         S/. {order.total.toFixed(2)}
                       </span>
+                      {(order.department === 'Entrega Digital (PDF)' ||
+                        order.pickupStore?.includes('Digital PDF')) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void downloadDigitalEditionPdf(order, products);
+                            onShowToast(
+                              'Edición Digital descargada',
+                              `Edicion-Digital-${order.id}.pdf guardado.`,
+                              'success'
+                            );
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[12px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Libro PDF</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
-                          downloadOrderReceiptPdf(order);
+                          void downloadOrderReceiptPdf(order);
                           onShowToast(
                             'Comprobante descargado',
                             `PDF de orden #${order.id} guardado.`,
@@ -1433,7 +1454,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                         className="px-3 py-1.5 rounded-lg bg-[#241b36] dark:bg-[#6844c7] hover:bg-[#3a2c57] dark:hover:bg-[#5028ad] text-white text-[12px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <FileDown className="w-3.5 h-3.5" />
-                        <span>PDF</span>
+                        <span>Comprobante</span>
                       </button>
                     </div>
                   </div>
