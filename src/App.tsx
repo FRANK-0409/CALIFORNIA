@@ -269,6 +269,7 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const authUserIdRef = useRef<string | null>(null);
   const prefsHydratedRef = useRef<boolean>(false);
+  const hydrationPromiseRef = useRef<{ userId: string; promise: Promise<UserAccount | null> } | null>(null);
   const cartRef = useRef<CartItem[]>(cart);
   const wishlistRef = useRef<string[]>(wishlist);
   const stockAlertsRef = useRef<string[]>(stockAlerts);
@@ -317,86 +318,138 @@ export default function App() {
 
   const hydrateUserFromSupabase = useCallback(async (userId: string) => {
     if (!supabase) return null;
-    const wasGuest = authUserIdRef.current === null;
-    authUserIdRef.current = userId;
-    prefsHydratedRef.current = false;
-
-    const { data: profileRow } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle();
-
-    let resolvedAccount: UserAccount | null = null;
-    if (profileRow) {
-      resolvedAccount = mapDbProfileToAccount(profileRow as DbProfileRow);
-      setAccount(resolvedAccount);
-      setPushPrefs((prev) => ({
-        ...prev,
-        [resolvedAccount!.email.trim().toLowerCase()]: (profileRow as DbProfileRow).push_enabled,
-      }));
+    if (hydrationPromiseRef.current?.userId === userId) {
+      return hydrationPromiseRef.current.promise;
     }
 
-    const { data: prefsRow } = await supabase
-      .from('user_preferences')
-      .select('*')
-      .eq('user_id', userId)
-      .maybeSingle();
-    const dbCart = prefsRow && Array.isArray(prefsRow.cart) ? (prefsRow.cart as CartItem[]) : [];
-    const dbWishlist =
-      prefsRow && Array.isArray(prefsRow.wishlist) ? (prefsRow.wishlist as string[]) : [];
-    const dbAlerts =
-      prefsRow && Array.isArray(prefsRow.stock_alerts) ? (prefsRow.stock_alerts as string[]) : [];
+    const runHydration = async (): Promise<UserAccount | null> => {
+      if (!supabase) return null;
+      const wasGuest = authUserIdRef.current === null;
+      authUserIdRef.current = userId;
+      prefsHydratedRef.current = false;
 
-    if (wasGuest && (cartRef.current.length > 0 || wishlistRef.current.length > 0 || stockAlertsRef.current.length > 0)) {
-      const mergedCart = [...dbCart];
-      for (const guestItem of cartRef.current) {
-        const existing = mergedCart.find((i) => i.sku === guestItem.sku);
-        if (existing) existing.qty += guestItem.qty;
-        else mergedCart.push(guestItem);
+      const { data: profileRow } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle();
+
+      let resolvedAccount: UserAccount | null = null;
+      if (profileRow) {
+        resolvedAccount = mapDbProfileToAccount(profileRow as DbProfileRow);
+        setAccount(resolvedAccount);
+        setPushPrefs((prev) => ({
+          ...prev,
+          [resolvedAccount!.email.trim().toLowerCase()]: (profileRow as DbProfileRow).push_enabled,
+        }));
+      } else {
+        const { data: authData } = await supabase.auth.getUser();
+        const u = authData?.user;
+        if (u && u.id === userId) {
+          const email = u.email || '';
+          const meta = (u.user_metadata || {}) as Record<string, string | undefined>;
+          const fullName = meta.full_name || meta.name || email.split('@')[0] || 'Lector CALIFORNIA';
+          const username =
+            email.split('@')[0]?.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase() || 'lector';
+          resolvedAccount = {
+            isSignedIn: true,
+            role: 'customer',
+            fullName,
+            username,
+            email,
+            phone: '',
+            documentNumber: '',
+            department: 'Lima Metropolitana',
+            district: '',
+            address: '',
+            avatarUrl: meta.avatar_url || meta.picture || '',
+            roleLabel: 'Cliente',
+          };
+          setAccount(resolvedAccount);
+          void supabase.from('profiles').upsert(
+            {
+              id: userId,
+              email,
+              full_name: fullName,
+              username,
+              avatar_url: resolvedAccount.avatarUrl || null,
+              role: 'customer',
+              role_label: 'Cliente',
+            },
+            { onConflict: 'id' }
+          );
+        }
       }
-      const mergedWishlist = Array.from(new Set([...dbWishlist, ...wishlistRef.current]));
-      const mergedAlerts = Array.from(new Set([...dbAlerts, ...stockAlertsRef.current]));
-      setCart(mergedCart);
-      setWishlist(mergedWishlist);
-      setStockAlerts(mergedAlerts);
-    } else {
-      setCart(dbCart);
-      setWishlist(dbWishlist);
-      setStockAlerts(dbAlerts);
-    }
-    prefsHydratedRef.current = true;
 
-    const { data: orderRows } = await supabase
-      .from('orders')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (orderRows) {
-      setOrders((orderRows as DbOrderRow[]).map(mapDbOrderToOrder));
-    }
+      const { data: prefsRow } = await supabase
+        .from('user_preferences')
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle();
+      const dbCart = prefsRow && Array.isArray(prefsRow.cart) ? (prefsRow.cart as CartItem[]) : [];
+      const dbWishlist =
+        prefsRow && Array.isArray(prefsRow.wishlist) ? (prefsRow.wishlist as string[]) : [];
+      const dbAlerts =
+        prefsRow && Array.isArray(prefsRow.stock_alerts) ? (prefsRow.stock_alerts as string[]) : [];
 
-    const { data: notifRows } = await supabase
-      .from('push_notifications')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (notifRows) {
-      setPushNotifications((notifRows as DbPushNotificationRow[]).map(mapDbNotifToNotif));
-    }
-
-    if (resolvedAccount?.role === 'admin') {
-      const [{ data: allProfiles }, { data: allTickets }] = await Promise.all([
-        supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-        supabase.from('support_tickets').select('*').order('created_at', { ascending: false }),
-      ]);
-      if (allProfiles) {
-        setRegisteredUsers((allProfiles as DbProfileRow[]).map(mapDbProfileToStoredUser));
+      if (wasGuest && (cartRef.current.length > 0 || wishlistRef.current.length > 0 || stockAlertsRef.current.length > 0)) {
+        const mergedCart = [...dbCart];
+        for (const guestItem of cartRef.current) {
+          const existing = mergedCart.find((i) => i.sku === guestItem.sku);
+          if (existing) existing.qty += guestItem.qty;
+          else mergedCart.push(guestItem);
+        }
+        const mergedWishlist = Array.from(new Set([...dbWishlist, ...wishlistRef.current]));
+        const mergedAlerts = Array.from(new Set([...dbAlerts, ...stockAlertsRef.current]));
+        setCart(mergedCart);
+        setWishlist(mergedWishlist);
+        setStockAlerts(mergedAlerts);
+      } else {
+        setCart(dbCart);
+        setWishlist(dbWishlist);
+        setStockAlerts(dbAlerts);
       }
-      if (allTickets) {
-        setTickets((allTickets as DbSupportTicketRow[]).map(mapDbTicketToTicket));
-      }
-    }
+      prefsHydratedRef.current = true;
 
-    return resolvedAccount;
+      const { data: orderRows } = await supabase
+        .from('orders')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (orderRows) {
+        setOrders((orderRows as DbOrderRow[]).map(mapDbOrderToOrder));
+      }
+
+      const { data: notifRows } = await supabase
+        .from('push_notifications')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (notifRows) {
+        setPushNotifications((notifRows as DbPushNotificationRow[]).map(mapDbNotifToNotif));
+      }
+
+      if (resolvedAccount?.role === 'admin') {
+        const [{ data: allProfiles }, { data: allTickets }] = await Promise.all([
+          supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+          supabase.from('support_tickets').select('*').order('created_at', { ascending: false }),
+        ]);
+        if (allProfiles) {
+          setRegisteredUsers((allProfiles as DbProfileRow[]).map(mapDbProfileToStoredUser));
+        }
+        if (allTickets) {
+          setTickets((allTickets as DbSupportTicketRow[]).map(mapDbTicketToTicket));
+        }
+      }
+
+      return resolvedAccount;
+    };
+
+    const promise = runHydration().finally(() => {
+      if (hydrationPromiseRef.current?.promise === promise) {
+        hydrationPromiseRef.current = null;
+      }
+    });
+    hydrationPromiseRef.current = { userId, promise };
+    return promise;
   }, []);
 
   useEffect(() => {
@@ -424,7 +477,7 @@ export default function App() {
         }
         setPasswordRecoveryMode(true);
         setIsAccountOpen(true);
-      } else if (event === 'SIGNED_OUT' || !session?.user) {
+      } else if (event === 'SIGNED_OUT') {
         authUserIdRef.current = null;
         prefsHydratedRef.current = false;
         setPasswordRecoveryMode(false);
@@ -435,6 +488,10 @@ export default function App() {
         setOrders([]);
         setPushNotifications([]);
         setActiveRoute((prev) => (prev === 'admin' ? 'inicio' : prev));
+      } else if (!session?.user) {
+        authUserIdRef.current = null;
+        prefsHydratedRef.current = false;
+        setAccount(GUEST_ACCOUNT);
       } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
         if (authUserIdRef.current !== session.user.id) {
           void hydrateUserFromSupabase(session.user.id);
@@ -730,9 +787,15 @@ export default function App() {
     const savedCart = readStorage<CartItem[]>(getUserCartKey(normalizedEmail), []);
     const savedWishlist = readStorage<string[]>(getUserWishlistKey(normalizedEmail), []);
     const savedAlerts = readStorage<string[]>(getUserStockAlertsKey(normalizedEmail), []);
-    setCart(savedCart);
-    setWishlist(savedWishlist);
-    setStockAlerts(savedAlerts);
+    const mergedFallbackCart = [...savedCart];
+    for (const guestItem of cartRef.current) {
+      const existing = mergedFallbackCart.find((i) => i.sku === guestItem.sku);
+      if (existing) existing.qty += guestItem.qty;
+      else mergedFallbackCart.push(guestItem);
+    }
+    setCart(mergedFallbackCart);
+    setWishlist(Array.from(new Set([...savedWishlist, ...wishlistRef.current])));
+    setStockAlerts(Array.from(new Set([...savedAlerts, ...stockAlertsRef.current])));
     setAccount({ ...publicUser, role: resolvedRole, isSignedIn: true });
     if (resolvedRole === 'admin') {
       setActiveRoute('admin');

@@ -63,8 +63,8 @@ export async function showBrowserPushNotification(payload: {
   const options = {
     body: payload.body,
     tag: payload.tag || `california-push-${Date.now()}`,
-    badge: '/california-icon.svg',
-    icon: '/california-icon.svg',
+    badge: '/california-badge.png',
+    icon: '/california-icon.png',
     vibrate: [180, 70, 180],
     renotify: true,
     data: { url: '/' },
