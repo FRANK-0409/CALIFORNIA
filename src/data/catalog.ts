@@ -5,6 +5,7 @@ import { SERIES_CONTINUATIONS_FULL_PRODUCTS } from './seriesContinuationsFull';
 import { MEGA_CATALOG_UPDATE_PRODUCTS } from './megaCatalogUpdate';
 import { EXTRA_NOVELS_PERUVIAN_THEBOYS_PRODUCTS } from './extraNovelsPeruvianTheBoys';
 import { ROMANCE_FOODWARS_MISSING_PRODUCTS } from './romanceFoodWarsMissingVols';
+import { PRUNED_CATALOG_SKUS } from './prunedSkus';
 
 export const USER_AVATAR_URL =
   'https://upload.wikimedia.org/wikipedia/commons/a/a5/David_H._Brown_reading_the_paper-_Eastpoint%2C_Florida_%283266994257%29.jpg';
@@ -39,7 +40,7 @@ export const CATEGORY_CARDS = [
     key: 'libros' as const,
     number: '3.',
     title: 'Libros y Literatura',
-    badge: '155+ peruanos & universales',
+    badge: '80 obras esenciales',
     description:
       'Literatura Peruana (Vargas Llosa, Vallejo, Arguedas, Ribeyro, Bryce), Brandon Sanderson, Harry Potter (1-7) y best sellers.',
     cta: 'Ver libros',
@@ -70,7 +71,7 @@ export const CATEGORY_CARDS = [
   },
 ];
 
-export const INITIAL_PRODUCTS: Product[] = [
+const RAW_INITIAL_PRODUCTS: Product[] = [
   // 1-4: MANGAS
   {
     id: 'mng-001',
@@ -1116,6 +1117,10 @@ export const INITIAL_PRODUCTS: Product[] = [
   ...ROMANCE_FOODWARS_MISSING_PRODUCTS,
 ];
 
+export const INITIAL_PRODUCTS: Product[] = RAW_INITIAL_PRODUCTS.filter(
+  (p) => !PRUNED_CATALOG_SKUS.has(p.sku)
+);
+
 export const RELATED_CHECKOUT_ITEMS: Product[] = [
   {
     ...INITIAL_PRODUCTS[3],
@@ -1167,13 +1172,13 @@ export const INITIAL_CART: CartItem[] = [
       'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx87216-c9bSNVD10UuD.png',
   },
   {
-    sku: 'MNG-087',
-    title: 'Tokyo Revengers — Vol. 02',
-    author: 'Ken Wakui',
-    price: 42.5,
+    sku: 'MNG-001',
+    title: 'One Piece — 01',
+    author: 'Eiichiro Oda',
+    price: 38.0,
     qty: 1,
     image:
-      'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx102988-OoVJxQCH6fbR.jpg',
+      'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/nx30013-t631102203661986.jpg',
   },
   {
     sku: 'ACC-ANM-KY02',

@@ -12,6 +12,7 @@ import {
   UserAccount,
   UserRole,
 } from '../types';
+import { PRUNED_CATALOG_SKUS } from '../data/prunedSkus';
 
 const supabaseUrl = (import.meta.env?.VITE_SUPABASE_URL || '').trim();
 const supabaseKey = (
@@ -233,6 +234,73 @@ export function mapProductToDbRow(product: Product): DbProductRow {
     is_recent: Boolean(product.isRecent),
     promo_tag: product.promoTag ?? null,
   };
+}
+
+export async function searchProductsAjax(params: {
+  query: string;
+  category?: CategoryKey | 'all';
+  fallbackProducts?: Product[];
+  limit?: number;
+}): Promise<{ items: Product[]; source: 'supabase' | 'local' }> {
+  const raw = params.query.trim();
+  const limit = params.limit ?? 60;
+  const category = params.category ?? 'all';
+  const fallback = params.fallbackProducts ?? [];
+
+  const filterLocally = () => {
+    const q = raw.toLowerCase();
+    return fallback
+      .filter((p) => {
+        if (PRUNED_CATALOG_SKUS.has(p.sku)) return false;
+        const matchCat = category === 'all' || p.category === category;
+        const matchQ =
+          !q ||
+          p.title.toLowerCase().includes(q) ||
+          p.author.toLowerCase().includes(q) ||
+          p.genre.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          p.isbn.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      })
+      .slice(0, limit);
+  };
+
+  if (!raw || !isSupabaseConfigured || !supabase) {
+    return { items: filterLocally(), source: 'local' };
+  }
+
+  // Sanitize characters that break PostgREST `.or()` filter syntax
+  const safe = raw.replace(/[%(),]/g, ' ').trim();
+  if (!safe) {
+    return { items: filterLocally(), source: 'local' };
+  }
+
+  try {
+    let req = supabase
+      .from('products')
+      .select('*')
+      .or(
+        `title.ilike.%${safe}%,author.ilike.%${safe}%,genre.ilike.%${safe}%,sku.ilike.%${safe}%,isbn.ilike.%${safe}%`
+      )
+      .limit(limit);
+
+    if (category !== 'all') {
+      req = req.eq('category', category);
+    }
+
+    const { data, error } = await req;
+    if (error || !data) {
+      return { items: filterLocally(), source: 'local' };
+    }
+
+    const items = (data as DbProductRow[])
+      .map(mapDbProductToProduct)
+      .filter((p) => !PRUNED_CATALOG_SKUS.has(p.sku));
+
+    return { items, source: 'supabase' };
+  } catch {
+    return { items: filterLocally(), source: 'local' };
+  }
 }
 
 export function mapDbOrderToOrder(row: DbOrderRow): Order {

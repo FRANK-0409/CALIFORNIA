@@ -1,17 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight,
+  ChevronDown,
   Package,
   BadgeCheck,
   SlidersHorizontal,
   RotateCcw,
   Search,
   X,
-  BookOpen,
-  Library,
-  Sparkles,
-  Wrench,
-  Code2,
   ArrowUpDown,
   Eye,
   ShoppingCart,
@@ -22,10 +18,12 @@ import {
   Layers,
   Check,
   ListFilter,
+  Loader2,
 } from 'lucide-react';
 import { CategoryKey, PageRoute, Product } from '../types';
 import { CoverImage } from '../components/BrandLogo';
 import { groupProductsBySeries, parseSeriesIdentity, SeriesGroup } from '../utils/seriesGrouping';
+import { searchProductsAjax } from '../lib/supabase';
 
 const getInitialBucket = (name: string): string => {
   const normalized = name
@@ -82,7 +80,27 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   const [quickViewGroup, setQuickViewGroup] = useState<SeriesGroup | null>(null);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE = 24;
+  const [worksDropdownOpen, setWorksDropdownOpen] = useState(false);
+  const [priceDropdownOpen, setPriceDropdownOpen] = useState(false);
+  const [ajaxMatchedProducts, setAjaxMatchedProducts] = useState<Product[] | null>(null);
+  const [ajaxSearching, setAjaxSearching] = useState(false);
+  const [ajaxSource, setAjaxSource] = useState<'supabase' | 'local'>('local');
+  const worksMenuRef = useRef<HTMLDivElement>(null);
+  const priceMenuRef = useRef<HTMLDivElement>(null);
+  const PAGE_SIZE = 25;
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (worksMenuRef.current && !worksMenuRef.current.contains(e.target as Node)) {
+        setWorksDropdownOpen(false);
+      }
+      if (priceMenuRef.current && !priceMenuRef.current.contains(e.target as Node)) {
+        setPriceDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
 
   useEffect(() => {
     setSelectedWorkKeys([]);
@@ -99,6 +117,42 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       ? products.filter((p) => Boolean(p.prevPrice || p.discountBadge || p.promoTag?.toLowerCase().includes('preventa')))
       : products;
   }, [products, offersOnly]);
+
+  // Live AJAX search against Supabase (with local fallback) when query >= 2 chars
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setAjaxMatchedProducts(null);
+      setAjaxSearching(false);
+      return;
+    }
+
+    let cancelled = false;
+    setAjaxSearching(true);
+    const timer = window.setTimeout(async () => {
+      const res = await searchProductsAjax({
+        query: q,
+        category: selectedCategory,
+        fallbackProducts: baseList,
+        limit: 200,
+      });
+      if (!cancelled) {
+        const items = offersOnly
+          ? res.items.filter((p) =>
+              Boolean(p.prevPrice || p.discountBadge || p.promoTag?.toLowerCase().includes('preventa'))
+            )
+          : res.items;
+        setAjaxMatchedProducts(items);
+        setAjaxSource(res.source);
+        setAjaxSearching(false);
+      }
+    }, 260);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, selectedCategory, offersOnly, baseList]);
 
   const baseSeriesGroups = useMemo(() => groupProductsBySeries(baseList), [baseList]);
 
@@ -161,7 +215,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return baseList.filter((p) => {
+    const sourceList = q.length >= 2 && ajaxMatchedProducts !== null ? ajaxMatchedProducts : baseList;
+    return sourceList.filter((p) => {
       const matchCat = selectedCategory === 'all' || p.category === selectedCategory;
       const seriesIdentity = seriesMetaBySku.get(p.sku) || parseSeriesIdentity(p);
       const matchWork =
@@ -196,6 +251,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     });
   }, [
     baseList,
+    ajaxMatchedProducts,
     selectedCategory,
     seriesMetaBySku,
     selectedWorkKeys,
@@ -220,14 +276,13 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   const categoryOptions: {
     key: CategoryKey | 'all';
     label: string;
-    icon: React.ComponentType<{ className?: string }>;
   }[] = [
-    { key: 'all', label: 'Todas las Obras', icon: Library },
-    { key: 'mangas', label: 'Mangas', icon: BookOpen },
-    { key: 'novelas-ligeras', label: 'Novelas Ligeras', icon: Sparkles },
-    { key: 'libros', label: 'Libros y Literatura', icon: Library },
-    { key: 'comics', label: 'Cómics & Novelas Gráficas', icon: BookOpen },
-    { key: 'accesorios', label: 'Accesorios Anime', icon: Wrench },
+    { key: 'all', label: 'Todas las Obras' },
+    { key: 'mangas', label: 'Mangas' },
+    { key: 'novelas-ligeras', label: 'Novelas Ligeras' },
+    { key: 'libros', label: 'Libros y Literatura' },
+    { key: 'comics', label: 'Cómics & Novelas Gráficas' },
+    { key: 'accesorios', label: 'Accesorios Anime' },
   ];
 
   const totalPages = Math.max(1, Math.ceil(filteredGroups.length / PAGE_SIZE));
@@ -239,6 +294,16 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
   const activeCategoryLabel =
     categoryOptions.find((c) => c.key === selectedCategory)?.label || 'Todas las categorías';
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+      selectedWorkKeys.length > 0 ||
+      selectedLetter !== 'ALL' ||
+      maxPrice !== null ||
+      inStockOnly ||
+      sortOrder !== 'featured' ||
+      (offersOnly && offerFilter !== 'todos')
+  );
 
   const resetAllFilters = () => {
     onSearchChange('');
@@ -309,112 +374,70 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         </div>
       </section>
 
-      {/* Main Catalog Workspace */}
-      <section className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-12 py-8 w-full">
-        <div className="flex flex-col lg:flex-row gap-8 items-start">
-          {/* Left Sticky Sidebar */}
-          <aside className="w-full lg:w-80 xl:w-[340px] shrink-0 space-y-6 lg:sticky lg:top-36">
-            <div className="bg-white dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] p-6 rounded-xl shadow-sm space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-[#0b041d] dark:text-white text-[17px] font-bold">
-                  <SlidersHorizontal className="w-4 h-4 text-[#6844c7] dark:text-[#c4b0ff]" />
-                  <span>Filtros Dinámicos</span>
-                </div>
+      {/* Main Catalog Workspace (Full-Width Horizontal Toolbar + 5-Col Grid) */}
+      <section className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-12 py-7 w-full space-y-5">
+        {/* Horizontal Filter & Live AJAX Search Bar */}
+        <div className="bg-white dark:bg-[#170e2e] border border-[#efeeea] dark:border-[#2d214a] p-4 rounded-2xl shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Live AJAX Search Input */}
+            <div className="relative flex-1 min-w-[240px] flex items-center bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl px-3 py-1.5 border border-transparent dark:border-[#2d214a] focus-within:ring-2 focus-within:ring-[#6844c7]/35">
+              {ajaxSearching ? (
+                <Loader2 className="w-4 h-4 text-[#6844c7] dark:text-[#c4b0ff] shrink-0 animate-spin" />
+              ) : (
+                <Search className="w-4 h-4 text-[#49454d] dark:text-[#cec0e4] shrink-0" />
+              )}
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder="Buscar en vivo por obra, autor, género, SKU o ISBN..."
+                className="w-full bg-transparent px-2.5 py-1.5 text-[14px] text-[#1b1c1a] dark:text-white placeholder:text-[#7a757d] dark:placeholder:text-[#8e82a3] focus:outline-none"
+              />
+              {searchQuery.trim().length >= 2 && (
+                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-[#e8ddff] dark:bg-[#311f5e] text-[#6844c7] dark:text-[#c4b0ff] text-[10px] font-bold mr-1.5 shrink-0">
+                  {ajaxSearching ? 'Buscando...' : ajaxSource === 'supabase' ? 'AJAX • Supabase' : 'En vivo'}
+                </span>
+              )}
+              {searchQuery && (
                 <button
                   type="button"
-                  onClick={resetAllFilters}
-                  className="text-[11px] text-[#6844c7] dark:text-[#c4b0ff] hover:text-[#0b041d] dark:hover:text-white transition-colors flex items-center gap-1 font-bold cursor-pointer"
+                  onClick={() => onSearchChange('')}
+                  aria-label="Limpiar búsqueda"
+                  className="text-[#49454d] dark:text-[#cec0e4] hover:text-[#0b041d] dark:hover:text-white p-1 cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Limpiar
+                  <X className="w-4 h-4" />
                 </button>
-              </div>
+              )}
+            </div>
 
-              {/* Search */}
-              <div className="space-y-1.5">
-                <label className="text-[13px] font-semibold text-[#49454d] dark:text-[#cec0e4] flex items-center justify-between">
-                  <span>Búsqueda Rápida</span>
-                  <span className="text-[11px] font-bold text-[#6844c7] dark:text-[#c4b0ff]">
-                    Título, Autor, SKU
-                  </span>
-                </label>
-                <div className="relative flex items-center bg-[#f5f3ef] dark:bg-[#0b041d] rounded-lg p-1.5 border border-transparent dark:border-[#2d214a] focus-within:ring-2 focus-within:ring-[#6844c7]/30">
-                  <Search className="w-4 h-4 text-[#49454d] dark:text-[#cec0e4] ml-2 shrink-0" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => onSearchChange(e.target.value)}
-                    placeholder="Ej. One Piece, Oda, MNG-001..."
-                    className="w-full bg-transparent px-2.5 py-1.5 text-[14px] text-[#1b1c1a] dark:text-white placeholder:text-[#7a757d] dark:placeholder:text-[#8e82a3] focus:outline-none"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => onSearchChange('')}
-                      aria-label="Limpiar búsqueda"
-                      className="text-[#49454d] dark:text-[#cec0e4] hover:text-[#0b041d] dark:hover:text-white pr-1.5 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Categories */}
-              <div className="space-y-3">
-                <span className="text-[13px] text-[#0b041d] dark:text-white font-bold block">
-                  Categorías de Colección
+            {/* Work Names Filter Popover (Mangas, Novelas Ligeras, Libros, etc.) */}
+            <div ref={worksMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setWorksDropdownOpen((v) => !v);
+                  setPriceDropdownOpen(false);
+                }}
+                className={`px-3.5 py-2.5 rounded-xl text-[13px] font-bold flex items-center gap-2 border transition-colors cursor-pointer whitespace-nowrap ${
+                  selectedWorkKeys.length > 0 || selectedLetter !== 'ALL'
+                    ? 'bg-[#6844c7] text-white border-[#6844c7]'
+                    : 'bg-[#f5f3ef] dark:bg-[#0b041d] text-[#1b1c1a] dark:text-white border-transparent dark:border-[#2d214a] hover:bg-[#efeeea] dark:hover:bg-[#241b36]'
+                }`}
+              >
+                <ListFilter className="w-4 h-4" />
+                <span>
+                  Obras ({categorySeriesGroups.length})
+                  {selectedWorkKeys.length > 0 ? ` · ${selectedWorkKeys.length}` : ''}
                 </span>
-                <div className="flex flex-col space-y-1.5">
-                  {categoryOptions.map((cat) => {
-                    const Icon = cat.icon;
-                    const active = selectedCategory === cat.key;
-                    const count = categoryCounts[cat.key] || 0;
-                    return (
-                      <button
-                        key={cat.key}
-                        type="button"
-                        onClick={() => {
-                          onCategoryChange(cat.key);
-                          setCurrentPage(1);
-                        }}
-                        className={`flex items-center justify-between w-full px-3.5 py-2.5 rounded-lg text-left transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white font-semibold'
-                            : 'hover:bg-[#efeeea] dark:hover:bg-[#241b36] text-[#49454d] dark:text-[#cec0e4] hover:text-[#0b041d] dark:hover:text-white'
-                        }`}
-                      >
-                        <span className="text-[13px] font-semibold flex items-center gap-2">
-                          <Icon
-                            className={`w-4 h-4 ${
-                              active ? 'text-[#e8ddff]' : 'text-[#6844c7] dark:text-[#c4b0ff]'
-                            }`}
-                          />
-                          {cat.label}
-                        </span>
-                        <span
-                          className={`text-[11px] px-2 py-0.5 rounded-full font-bold tabular-nums ${
-                            active
-                              ? 'bg-[#f5f3ef] text-[#0b041d]'
-                              : 'bg-[#eae8e4] dark:bg-[#241b36] text-[#49454d] dark:text-[#cec0e4]'
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+              </button>
 
-              {/* Filter by Work / Title Name (Mangas, Novelas Ligeras, Libros, Cómics, Accesorios) */}
-              <div className="space-y-2.5 pt-2 border-t border-[#efeeea] dark:border-[#2d214a]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] text-[#0b041d] dark:text-white font-bold flex items-center gap-1.5">
-                    <ListFilter className="w-4 h-4 text-[#6844c7] dark:text-[#c4b0ff]" />
-                    Nombres de Obras
-                  </span>
-                  <div className="flex items-center gap-2">
+              {worksDropdownOpen && (
+                <div className="absolute left-0 sm:right-0 sm:left-auto top-full mt-2 w-[320px] sm:w-[370px] bg-white dark:bg-[#170e2e] border border-[#e4e2de] dark:border-[#2d214a] rounded-2xl shadow-2xl p-4 z-30 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-bold text-[#0b041d] dark:text-white">
+                      Nombres de Obras ({activeCategoryLabel})
+                    </span>
                     {(selectedWorkKeys.length > 0 || selectedLetter !== 'ALL') && (
                       <button
                         type="button"
@@ -428,137 +451,149 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                         Ver todas
                       </button>
                     )}
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#eae8e4] dark:bg-[#241b36] text-[#49454d] dark:text-[#cec0e4] tabular-nums">
-                      {categorySeriesGroups.length}
-                    </span>
                   </div>
-                </div>
 
-                {/* Quick search inside work names list */}
-                <div className="relative flex items-center bg-[#f5f3ef] dark:bg-[#0b041d] rounded-lg px-2 py-1 border border-transparent dark:border-[#2d214a] focus-within:ring-2 focus-within:ring-[#6844c7]/30">
-                  <Search className="w-3.5 h-3.5 text-[#7a757d] dark:text-[#a89bc2] shrink-0" />
-                  <input
-                    type="text"
-                    value={workListFilter}
-                    onChange={(e) => setWorkListFilter(e.target.value)}
-                    placeholder={`Filtrar en ${activeCategoryLabel.toLowerCase()}...`}
-                    className="w-full bg-transparent px-2 py-1 text-[12px] text-[#1b1c1a] dark:text-white placeholder:text-[#7a757d] dark:placeholder:text-[#8e82a3] focus:outline-none"
-                  />
-                  {workListFilter && (
+                  <div className="relative flex items-center bg-[#f5f3ef] dark:bg-[#0b041d] rounded-lg px-2.5 py-1 border border-transparent dark:border-[#2d214a]">
+                    <Search className="w-3.5 h-3.5 text-[#7a757d] dark:text-[#a89bc2] shrink-0" />
+                    <input
+                      type="text"
+                      value={workListFilter}
+                      onChange={(e) => setWorkListFilter(e.target.value)}
+                      placeholder={`Filtrar en ${activeCategoryLabel.toLowerCase()}...`}
+                      className="w-full bg-transparent px-2 py-1 text-[12px] text-[#1b1c1a] dark:text-white placeholder:text-[#7a757d] focus:outline-none"
+                    />
+                    {workListFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setWorkListFilter('')}
+                        className="text-[#7a757d] hover:text-[#0b041d] dark:hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-1">
                     <button
                       type="button"
-                      onClick={() => setWorkListFilter('')}
-                      aria-label="Limpiar filtro de obras"
-                      className="text-[#7a757d] hover:text-[#0b041d] dark:hover:text-white cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {/* A-Z quick initial pills */}
-                <div className="flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedLetter('ALL')}
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
-                      selectedLetter === 'ALL'
-                        ? 'bg-[#6844c7] text-white'
-                        : 'bg-[#efeeea] dark:bg-[#241b36] text-[#49454d] dark:text-[#cec0e4] hover:bg-[#e4e2de] dark:hover:bg-[#31244a]'
-                    }`}
-                  >
-                    Todas
-                  </button>
-                  {availableLetters.map((letter) => (
-                    <button
-                      key={letter}
-                      type="button"
-                      onClick={() => setSelectedLetter((prev) => (prev === letter ? 'ALL' : letter))}
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
-                        selectedLetter === letter
+                      onClick={() => setSelectedLetter('ALL')}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+                        selectedLetter === 'ALL'
                           ? 'bg-[#6844c7] text-white'
-                          : 'bg-[#efeeea] dark:bg-[#241b36] text-[#49454d] dark:text-[#cec0e4] hover:bg-[#e4e2de] dark:hover:bg-[#31244a]'
+                          : 'bg-[#efeeea] dark:bg-[#241b36] text-[#49454d] dark:text-[#cec0e4]'
                       }`}
                     >
-                      {letter}
+                      Todas
                     </button>
-                  ))}
-                </div>
+                    {availableLetters.map((letter) => (
+                      <button
+                        key={letter}
+                        type="button"
+                        onClick={() => setSelectedLetter((prev) => (prev === letter ? 'ALL' : letter))}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+                          selectedLetter === letter
+                            ? 'bg-[#6844c7] text-white'
+                            : 'bg-[#efeeea] dark:bg-[#241b36] text-[#49454d] dark:text-[#cec0e4]'
+                        }`}
+                      >
+                        {letter}
+                      </button>
+                    ))}
+                  </div>
 
-                {/* Scrollable list of works */}
-                <div className="max-h-60 overflow-y-auto space-y-1 pr-1">
-                  {visibleWorkOptions.length === 0 ? (
-                    <p className="text-[12px] text-[#7a757d] dark:text-[#a89bc2] py-3 text-center">
-                      Ninguna obra coincide con ese nombre.
-                    </p>
-                  ) : (
-                    visibleWorkOptions.map((work) => {
-                      const isSelected = selectedWorkKeys.includes(work.key);
-                      return (
-                        <button
-                          key={work.key}
-                          type="button"
-                          onClick={() => toggleWorkSelection(work.key)}
-                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-[#6844c7] text-white font-semibold'
-                              : 'hover:bg-[#efeeea] dark:hover:bg-[#241b36] text-[#1b1c1a] dark:text-[#e9e1f7]'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className={`w-3.5 h-3.5 rounded flex items-center justify-center shrink-0 border ${
-                                isSelected
-                                  ? 'bg-white text-[#6844c7] border-white'
-                                  : 'border-[#c4b0ff]/60 dark:border-[#4c3a75]'
-                              }`}
-                            >
-                              {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                            </span>
-                            <div className="min-w-0">
-                              <span className="text-[12px] block truncate leading-snug">
-                                {work.name}
-                              </span>
-                              {selectedCategory === 'all' && (
-                                <span
-                                  className={`text-[10px] block truncate ${
-                                    isSelected
-                                      ? 'text-[#e8ddff]'
-                                      : 'text-[#7a757d] dark:text-[#a89bc2]'
-                                  }`}
-                                >
-                                  {work.categoryLabel}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <span
-                            className={`text-[10px] px-1.5 py-0.5 rounded font-bold tabular-nums shrink-0 ${
+                  <div className="max-h-64 overflow-y-auto space-y-1 pr-1">
+                    {visibleWorkOptions.length === 0 ? (
+                      <p className="text-[12px] text-[#7a757d] dark:text-[#a89bc2] py-4 text-center">
+                        Ninguna obra coincide con ese nombre.
+                      </p>
+                    ) : (
+                      visibleWorkOptions.map((work) => {
+                        const isSelected = selectedWorkKeys.includes(work.key);
+                        return (
+                          <button
+                            key={work.key}
+                            type="button"
+                            onClick={() => toggleWorkSelection(work.key)}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
                               isSelected
-                                ? 'bg-white/20 text-white'
-                                : 'bg-[#efeeea] dark:bg-[#0b041d] text-[#49454d] dark:text-[#cec0e4]'
+                                ? 'bg-[#6844c7] text-white font-semibold'
+                                : 'hover:bg-[#efeeea] dark:hover:bg-[#241b36] text-[#1b1c1a] dark:text-[#e9e1f7]'
                             }`}
                           >
-                            {work.volumes.length}
-                          </span>
-                        </button>
-                      );
-                    })
-                  )}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`w-3.5 h-3.5 rounded flex items-center justify-center shrink-0 border ${
+                                  isSelected
+                                    ? 'bg-white text-[#6844c7] border-white'
+                                    : 'border-[#c4b0ff]/60 dark:border-[#4c3a75]'
+                                }`}
+                              >
+                                {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                              </span>
+                              <div className="min-w-0">
+                                <span className="text-[12px] block truncate leading-snug">
+                                  {work.name}
+                                </span>
+                                {selectedCategory === 'all' && (
+                                  <span
+                                    className={`text-[10px] block truncate ${
+                                      isSelected
+                                        ? 'text-[#e8ddff]'
+                                        : 'text-[#7a757d] dark:text-[#a89bc2]'
+                                    }`}
+                                  >
+                                    {work.categoryLabel}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-bold tabular-nums shrink-0 ${
+                                isSelected
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-[#efeeea] dark:bg-[#0b041d] text-[#49454d] dark:text-[#cec0e4]'
+                              }`}
+                            >
+                              {work.volumes.length}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
+            </div>
 
-              {/* Price Slider */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[13px] text-[#0b041d] dark:text-white font-bold">
-                    Rango de Precio
-                  </span>
-                  <span className="text-[15px] font-bold text-[#6844c7] dark:text-[#c4b0ff] tabular-nums">
-                    Hasta S/ {effectiveMaxPrice.toFixed(2)}
-                  </span>
-                </div>
-                <div className="space-y-2">
+            {/* Price Range Popover */}
+            <div ref={priceMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setPriceDropdownOpen((v) => !v);
+                  setWorksDropdownOpen(false);
+                }}
+                className={`px-3.5 py-2.5 rounded-xl text-[13px] font-bold flex items-center gap-2 border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                  maxPrice !== null
+                    ? 'bg-[#6844c7] text-white border-[#6844c7]'
+                    : 'bg-[#f5f3ef] dark:bg-[#0b041d] text-[#1b1c1a] dark:text-white border-transparent dark:border-[#2d214a] hover:bg-[#efeeea] dark:hover:bg-[#241b36]'
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                <span>Hasta S/ {effectiveMaxPrice.toFixed(0)}</span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+              </button>
+
+              {priceDropdownOpen && (
+                <div className="absolute left-0 sm:right-0 sm:left-auto top-full mt-2 w-72 bg-white dark:bg-[#170e2e] border border-[#e4e2de] dark:border-[#2d214a] rounded-2xl shadow-2xl p-4 z-30 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] font-bold text-[#0b041d] dark:text-white">
+                      Precio Máximo
+                    </span>
+                    <span className="text-[14px] font-extrabold text-[#6844c7] dark:text-[#c4b0ff] tabular-nums">
+                      S/ {effectiveMaxPrice.toFixed(2)}
+                    </span>
+                  </div>
                   <input
                     type="range"
                     min={10}
@@ -569,102 +604,83 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     className="w-full h-1.5 bg-[#efeeea] dark:bg-[#241b36] rounded-lg appearance-none cursor-pointer accent-[#6844c7]"
                   />
                   <div className="flex justify-between text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4] tabular-nums">
-                    <span>Mín: S/ 10.00</span>
+                    <span>Mín: S/ 10</span>
                     <span>Máx: S/ {priceCeiling.toFixed(0)}</span>
                   </div>
                 </div>
-              </div>
-
-              {/* Stock Checkbox */}
-              <div className="space-y-2 pt-2">
-                <span className="text-[13px] text-[#0b041d] dark:text-white font-bold block">
-                  Disponibilidad en Tienda
-                </span>
-                <label className="flex items-center gap-3 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={inStockOnly}
-                    onChange={(e) => setInStockOnly(e.target.checked)}
-                    className="w-4 h-4 rounded accent-[#6844c7]"
-                  />
-                  <div className="flex flex-col">
-                    <span className="text-[14px] text-[#1b1c1a] dark:text-white font-medium">
-                      Solo productos en stock
-                    </span>
-                    <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4]">
-                      Ocultar títulos agotados
-                    </span>
-                  </div>
-                </label>
-              </div>
+              )}
             </div>
 
-            {/* Academic Lab Card */}
-            <div className="bg-[#efeeea] dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] p-5 rounded-xl space-y-3">
-              <div className="flex items-center gap-2 text-[#6844c7] dark:text-[#c4b0ff]">
-                <Code2 className="w-4 h-4" />
-                <span className="text-[11px] font-bold tracking-wider uppercase">
-                  Ficha Técnica CALIFORNIA
-                </span>
-              </div>
-              <p className="text-[13px] text-[#49454d] dark:text-[#cec0e4] leading-relaxed">
-                Matriz estándar validada: 5 grupos de inventario, {products.length} registros con SKUs canónicos e indexación en soles.
-              </p>
-              <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
-                <div className="bg-white dark:bg-[#0b041d] p-2 rounded-lg text-center">
-                  <span className="text-[#49454d] dark:text-[#cec0e4] block font-semibold">
-                    Mín. Precio
-                  </span>
-                  <span className="font-bold text-[#0b041d] dark:text-white tabular-nums">
-                    S/ 10.00
-                  </span>
-                </div>
-                <div className="bg-white dark:bg-[#0b041d] p-2 rounded-lg text-center">
-                  <span className="text-[#49454d] dark:text-[#cec0e4] block font-semibold">
-                    Box Sets VIP
-                  </span>
-                  <span className="font-bold text-[#0b041d] dark:text-white tabular-nums">
-                    S/ {priceCeiling.toFixed(0)}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </aside>
+            {/* In Stock Only Toggle */}
+            <button
+              type="button"
+              onClick={() => setInStockOnly((v) => !v)}
+              className={`px-3.5 py-2.5 rounded-xl text-[13px] font-bold flex items-center gap-2 border transition-colors cursor-pointer whitespace-nowrap ${
+                inStockOnly
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-[#f5f3ef] dark:bg-[#0b041d] text-[#1b1c1a] dark:text-white border-transparent dark:border-[#2d214a] hover:bg-[#efeeea] dark:hover:bg-[#241b36]'
+              }`}
+            >
+              <span
+                className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
+                  inStockOnly ? 'bg-white text-emerald-700 border-white' : 'border-[#7a757d]'
+                }`}
+              >
+                {inStockOnly && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+              </span>
+              <span>Solo en stock</span>
+            </button>
 
-          {/* Main Product Display Area */}
-          <div className="flex-1 w-full space-y-6">
-            {/* Sorting Bar */}
-            <div className="bg-white dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] p-4 rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[14px] text-[#1b1c1a] dark:text-white font-medium tabular-nums">
-                  Mostrando {filteredGroups.length} obras ({filteredProducts.length} volúmenes)
-                </span>
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#6844c7]" />
-                <span className="text-[12px] font-semibold text-[#49454d] dark:text-[#cec0e4]">
-                  {activeCategoryLabel}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <label className="text-[13px] font-semibold text-[#49454d] dark:text-[#cec0e4] whitespace-nowrap flex items-center gap-1.5">
-                  <ArrowUpDown className="w-4 h-4" />
-                  <span>Ordenar por:</span>
-                </label>
-                <select
-                  value={sortOrder}
-                  onChange={(e) => setSortOrder(e.target.value as typeof sortOrder)}
-                  className="bg-[#f5f3ef] dark:bg-[#0b041d] text-[13px] font-semibold text-[#1b1c1a] dark:text-white border border-transparent dark:border-[#2d214a] px-3.5 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#6844c7]/30 cursor-pointer"
-                >
-                  <option value="featured">Predeterminado (CALIFORNIA)</option>
-                  <option value="price-asc">Menor a mayor precio</option>
-                  <option value="price-desc">Mayor a menor precio</option>
-                  <option value="alpha-asc">Alfabético: A - Z</option>
-                  <option value="alpha-desc">Alfabético: Z - A</option>
-                  <option value="stock-desc">Mayor stock disponible</option>
-                </select>
-              </div>
+            {/* Sort Order */}
+            <div className="flex items-center gap-2">
+              <ArrowUpDown className="w-4 h-4 text-[#6844c7] dark:text-[#c4b0ff] hidden sm:block shrink-0" />
+              <select
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value as typeof sortOrder)}
+                aria-label="Ordenar por"
+                className="bg-[#f5f3ef] dark:bg-[#0b041d] text-[13px] font-semibold text-[#1b1c1a] dark:text-white border border-transparent dark:border-[#2d214a] px-3.5 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6844c7]/30 cursor-pointer"
+              >
+                <option value="featured">Orden: Predeterminado</option>
+                <option value="price-asc">Menor a mayor precio</option>
+                <option value="price-desc">Mayor a menor precio</option>
+                <option value="alpha-asc">Alfabético: A - Z</option>
+                <option value="alpha-desc">Alfabético: Z - A</option>
+                <option value="stock-desc">Mayor stock disponible</option>
+              </select>
             </div>
 
+            {/* Reset All Filters */}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="px-3 py-2.5 rounded-xl text-[12px] font-bold text-[#6844c7] dark:text-[#c4b0ff] hover:bg-[#efeeea] dark:hover:bg-[#241b36] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Limpiar</span>
+              </button>
+            )}
+          </div>
+
+          {/* Results Summary Row */}
+          <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-[#efeeea] dark:border-[#2d214a] text-[13px]">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[#1b1c1a] dark:text-white font-semibold tabular-nums">
+                Mostrando {filteredGroups.length} obras ({filteredProducts.length} volúmenes)
+              </span>
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#6844c7]" />
+              <span className="text-[12px] font-semibold text-[#49454d] dark:text-[#cec0e4]">
+                {activeCategoryLabel}
+              </span>
+            </div>
+            <span className="text-[11px] font-semibold text-[#7a757d] dark:text-[#a89bc2] tabular-nums">
+              Página {safePage} de {totalPages}
+            </span>
+          </div>
+        </div>
+
+        {/* Main Product Display Area */}
+        <div className="w-full space-y-5">
             {/* Active Work Name / Letter Filter Chips */}
             {(selectedWorkKeys.length > 0 || selectedLetter !== 'ALL') && (
               <div className="flex flex-wrap items-center gap-2 bg-[#f5f3ef] dark:bg-[#170e2e] border border-[#e4e2de] dark:border-[#2d214a] px-4 py-2.5 rounded-xl">
@@ -762,7 +778,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
                 {paginatedGroups.map((group) => {
                   const product = group.representative;
                   const isMulti = group.volumes.length > 1;
@@ -1013,7 +1029,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 </button>
               </div>
             </div>
-          </div>
         </div>
       </section>
 

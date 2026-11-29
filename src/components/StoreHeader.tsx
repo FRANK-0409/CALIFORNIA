@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Search,
   Terminal,
@@ -9,14 +9,20 @@ import {
   UserPlus,
   LogIn,
   Bell,
+  Loader2,
+  X,
+  ArrowRight,
 } from 'lucide-react';
-import { CategoryKey, PageRoute, UserAccount } from '../types';
-import { BrandLogo, AvatarImage } from './BrandLogo';
+import { CategoryKey, PageRoute, Product, UserAccount } from '../types';
+import { BrandLogo, AvatarImage, CoverImage } from './BrandLogo';
+import { searchProductsAjax } from '../lib/supabase';
 
 interface StoreHeaderProps {
   activeRoute: PageRoute;
   activeCategory: CategoryKey | 'all';
   onNavigate: (route: PageRoute, category?: CategoryKey | 'all') => void;
+  products: Product[];
+  onSelectProduct: (product: Product) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onSearchSubmit: () => void;
@@ -37,6 +43,8 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
   activeRoute,
   activeCategory,
   onNavigate,
+  products,
+  onSelectProduct,
   searchQuery,
   onSearchChange,
   onSearchSubmit,
@@ -53,7 +61,53 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
   onToggleTheme,
 }) => {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [ajaxFocused, setAjaxFocused] = useState(false);
+  const [ajaxResults, setAjaxResults] = useState<Product[]>([]);
+  const [ajaxLoading, setAjaxLoading] = useState(false);
+  const [ajaxSource, setAjaxSource] = useState<'supabase' | 'local'>('local');
+  const searchBoxRef = useRef<HTMLDivElement>(null);
   const isAdmin = account.isSignedIn && account.role === 'admin';
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setAjaxFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setAjaxResults([]);
+      setAjaxLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setAjaxLoading(true);
+    const timer = window.setTimeout(async () => {
+      const res = await searchProductsAjax({
+        query: q,
+        fallbackProducts: products,
+        limit: 8,
+      });
+      if (!cancelled) {
+        setAjaxResults(res.items);
+        setAjaxSource(res.source);
+        setAjaxLoading(false);
+      }
+    }, 260);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, products]);
+
+  const showAjaxDropdown = ajaxFocused && searchQuery.trim().length >= 2;
 
   const navItems: {
     label: string;
@@ -94,32 +148,137 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
               <BrandLogo variant="constellation" className="h-11 sm:h-12 w-auto" />
             </button>
 
-            {/* Search Bar */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                onSearchSubmit();
-              }}
-              className="hidden md:flex flex-1 max-w-2xl items-center"
-            >
-              <div className="relative w-full flex items-center bg-white dark:bg-[#1b1133] rounded-xl shadow-sm border border-[#efeeea] dark:border-[#2d214a] focus-within:ring-2 focus-within:ring-[#6844c7]/40 transition-all">
-                <Search className="w-4 h-4 text-[#49454d] dark:text-[#cec0e4] ml-3.5 shrink-0" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => onSearchChange(e.target.value)}
-                  placeholder="Buscar títulos, autores o ISBN..."
-                  className="w-full bg-transparent px-3 py-2.5 text-[#1b1c1a] dark:text-[#f5f3ef] text-[14px] placeholder:text-[#7a757d] dark:placeholder:text-[#8e82a3] focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  aria-label="Buscar"
-                  className="p-2.5 mr-0.5 text-[#49454d] dark:text-[#cec0e4] hover:text-[#0b041d] dark:hover:text-white transition-colors cursor-pointer"
-                >
-                  <Search className="w-4 h-4" />
-                </button>
-              </div>
-            </form>
+            {/* Search Bar with Live AJAX Autocomplete */}
+            <div ref={searchBoxRef} className="hidden md:flex flex-1 max-w-2xl relative">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setAjaxFocused(false);
+                  onSearchSubmit();
+                }}
+                className="w-full flex items-center"
+              >
+                <div className="relative w-full flex items-center bg-white dark:bg-[#1b1133] rounded-xl shadow-sm border border-[#efeeea] dark:border-[#2d214a] focus-within:ring-2 focus-within:ring-[#6844c7]/40 transition-all">
+                  {ajaxLoading ? (
+                    <Loader2 className="w-4 h-4 text-[#6844c7] dark:text-[#c4b0ff] ml-3.5 shrink-0 animate-spin" />
+                  ) : (
+                    <Search className="w-4 h-4 text-[#49454d] dark:text-[#cec0e4] ml-3.5 shrink-0" />
+                  )}
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onFocus={() => setAjaxFocused(true)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setAjaxFocused(false);
+                    }}
+                    onChange={(e) => {
+                      onSearchChange(e.target.value);
+                      setAjaxFocused(true);
+                    }}
+                    placeholder="Buscar títulos, autores, género o ISBN (búsqueda en vivo)..."
+                    className="w-full bg-transparent px-3 py-2.5 text-[#1b1c1a] dark:text-[#f5f3ef] text-[14px] placeholder:text-[#7a757d] dark:placeholder:text-[#8e82a3] focus:outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSearchChange('');
+                        setAjaxResults([]);
+                      }}
+                      aria-label="Limpiar búsqueda"
+                      className="p-1.5 text-[#7a757d] hover:text-[#0b041d] dark:hover:text-white cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    aria-label="Buscar"
+                    className="p-2.5 mr-0.5 text-[#49454d] dark:text-[#cec0e4] hover:text-[#0b041d] dark:hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Search className="w-4 h-4" />
+                  </button>
+                </div>
+              </form>
+
+              {showAjaxDropdown && (
+                <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-[#170e2e] border border-[#e4e2de] dark:border-[#2d214a] rounded-2xl shadow-2xl overflow-hidden z-50">
+                  <div className="px-4 py-2 bg-[#f5f3ef] dark:bg-[#120926] border-b border-[#efeeea] dark:border-[#2d214a] flex items-center justify-between text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4]">
+                    <span>
+                      {ajaxLoading
+                        ? 'Consultando catálogo en vivo...'
+                        : `${ajaxResults.length} resultado${ajaxResults.length === 1 ? '' : 's'} para "${searchQuery.trim()}"`}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#e8ddff] dark:bg-[#311f5e] text-[#6844c7] dark:text-[#c4b0ff] text-[10px]">
+                      {ajaxSource === 'supabase' ? 'AJAX • Supabase' : 'Búsqueda en vivo'}
+                    </span>
+                  </div>
+
+                  {!ajaxLoading && ajaxResults.length === 0 ? (
+                    <div className="px-4 py-6 text-center text-[13px] text-[#7a757d] dark:text-[#a89bc2]">
+                      No se encontraron obras con ese término.
+                    </div>
+                  ) : (
+                    <div className="max-h-80 overflow-y-auto divide-y divide-[#efeeea] dark:divide-[#2d214a]">
+                      {ajaxResults.map((item) => (
+                        <button
+                          key={item.sku}
+                          type="button"
+                          onClick={() => {
+                            setAjaxFocused(false);
+                            onSelectProduct(item);
+                          }}
+                          className="w-full px-4 py-2.5 flex items-center gap-3 text-left hover:bg-[#f5f3ef] dark:hover:bg-[#241b36] transition-colors cursor-pointer"
+                        >
+                          <div className="w-10 h-14 rounded-md overflow-hidden bg-[#efeeea] dark:bg-[#241b36] shrink-0">
+                            <CoverImage
+                              src={item.image}
+                              alt={item.title}
+                              title={item.title}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <span className="text-[13px] font-bold text-[#0b041d] dark:text-white block truncate">
+                              {item.title}
+                            </span>
+                            <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4] block truncate">
+                              {item.author} · {item.categoryLabel}
+                            </span>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="text-[13px] font-extrabold text-[#6844c7] dark:text-[#c4b0ff] block tabular-nums">
+                              S/ {item.price.toFixed(2)}
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold ${
+                                item.stock > 0
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-[#ba1a1a] dark:text-[#ff8a9b]'
+                              }`}
+                            >
+                              {item.stock > 0 ? `${item.stock} disp.` : 'Agotado'}
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAjaxFocused(false);
+                      onSearchSubmit();
+                    }}
+                    className="w-full px-4 py-2.5 bg-[#f5f3ef] dark:bg-[#120926] hover:bg-[#e8ddff]/60 dark:hover:bg-[#241b36] text-[#6844c7] dark:text-[#c4b0ff] text-[12px] font-bold flex items-center justify-center gap-1.5 border-t border-[#efeeea] dark:border-[#2d214a] cursor-pointer"
+                  >
+                    <span>Ver todos los resultados en Catálogo</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
 
             {/* Right Action Controls */}
             <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">

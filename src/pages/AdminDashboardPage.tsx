@@ -27,6 +27,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronLeft,
+  Upload,
 } from 'lucide-react';
 import {
   CategoryKey,
@@ -81,6 +82,35 @@ const CATEGORY_LABELS: Record<CategoryKey, string> = {
   accesorios: 'Accesorio',
 };
 
+function compressCoverImageFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Formato de imagen no compatible.'));
+      img.onload = () => {
+        const maxWidth = 480;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result || ''));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 const STATUS_BADGE: Record<OrderStatus, { label: string; classes: string }> = {
   pendiente: { label: 'Pendiente', classes: 'bg-amber-100 text-amber-900' },
   preparacion: { label: 'Preparado', classes: 'bg-[#e8ddff] text-[#310082]' },
@@ -127,12 +157,17 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [editingSku, setEditingSku] = useState<string | null>(null);
   const [formTitle, setFormTitle] = useState('');
   const [formAuthor, setFormAuthor] = useState('');
-  const [formPublisher, setFormPublisher] = useState('Panini Manga / Shueisha');
+  const [formPublisher, setFormPublisher] = useState('');
   const [formCategory, setFormCategory] = useState<CategoryKey>('mangas');
   const [formPrice, setFormPrice] = useState('42.00');
+  const [formPrevPrice, setFormPrevPrice] = useState('');
   const [formStock, setFormStock] = useState('10');
-  const [formIsbn, setFormIsbn] = useState('978-607-000-001-0');
-  const [formImage, setFormImage] = useState('https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/nx51479-ufMREP6e1UkT.jpg');
+  const [formIsbn, setFormIsbn] = useState('');
+  const [formLanguage, setFormLanguage] = useState('Español');
+  const [formFormat, setFormFormat] = useState('Rústica Editorial');
+  const [formSynopsis, setFormSynopsis] = useState('');
+  const [formImage, setFormImage] = useState('');
+  const [isUploadingCover, setIsUploadingCover] = useState(false);
 
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
@@ -263,12 +298,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setEditingSku(null);
     setFormTitle('');
     setFormAuthor('');
-    setFormPublisher('Panini Manga / Shueisha');
+    setFormPublisher('');
     setFormCategory('mangas');
     setFormPrice('42.00');
+    setFormPrevPrice('');
     setFormStock('10');
-    setFormIsbn('978-607-000-001-0');
-    setFormImage('https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/nx51479-ufMREP6e1UkT.jpg');
+    setFormIsbn('');
+    setFormLanguage('Español');
+    setFormFormat('Rústica Editorial');
+    setFormSynopsis('');
+    setFormImage('');
     setProductModalOpen(true);
   };
 
@@ -279,15 +318,51 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setFormPublisher(product.publisher);
     setFormCategory(product.category);
     setFormPrice(product.price.toFixed(2));
+    setFormPrevPrice(product.prevPrice ? product.prevPrice.toFixed(2) : '');
     setFormStock(String(product.stock));
     setFormIsbn(product.isbn);
+    setFormLanguage(product.language || 'Español');
+    setFormFormat(product.format || 'Rústica Editorial');
+    setFormSynopsis(product.synopsis || '');
     setFormImage(product.image);
     setProductModalOpen(true);
+  };
+
+  const handleCoverFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      onShowToast('Archivo no válido', 'Selecciona una imagen JPG, PNG o WebP.', 'warning');
+      return;
+    }
+    setIsUploadingCover(true);
+    try {
+      const dataUrl = await compressCoverImageFile(file);
+      setFormImage(dataUrl);
+      onShowToast('Portada cargada', 'La imagen quedó lista para publicar.');
+    } catch (err) {
+      onShowToast(
+        'Error al cargar portada',
+        err instanceof Error ? err.message : 'Intenta con otra imagen.',
+        'warning'
+      );
+    } finally {
+      setIsUploadingCover(false);
+    }
   };
 
   const handleSaveProduct = (e: React.FormEvent) => {
     e.preventDefault();
     const parsedPrice = Math.max(1, Number(formPrice) || 35);
+    const parsedPrevRaw = Number(formPrevPrice);
+    const validPrevPrice =
+      Number.isFinite(parsedPrevRaw) && parsedPrevRaw > parsedPrice
+        ? Number(parsedPrevRaw.toFixed(2))
+        : undefined;
+    const computedDiscount = validPrevPrice
+      ? `-${Math.round(((validPrevPrice - parsedPrice) / validPrevPrice) * 100)}%`
+      : undefined;
     const parsedStock = Math.max(0, Math.floor(Number(formStock) || 0));
 
     if (!formTitle.trim() || !formAuthor.trim()) {
@@ -307,9 +382,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           category: formCategory,
           categoryLabel: CATEGORY_LABELS[formCategory],
           price: parsedPrice,
+          prevPrice: validPrevPrice,
+          discountBadge: computedDiscount,
           stock: parsedStock,
           isbn: formIsbn.trim() || existing.isbn,
-          image: formImage.trim() || existing.image,
+          language: formLanguage,
+          format: formFormat,
+          synopsis: formSynopsis.trim() || existing.synopsis,
+          image: formImage.trim(),
         });
       }
     } else {
@@ -337,17 +417,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         category: formCategory,
         categoryLabel: CATEGORY_LABELS[formCategory],
         price: parsedPrice,
+        prevPrice: validPrevPrice,
+        discountBadge: computedDiscount,
         stock: parsedStock,
-        image: formImage.trim() || 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/nx51479-ufMREP6e1UkT.jpg',
+        image: formImage.trim(),
         rating: 4.9,
-        reviews: 12,
-        synopsis: `Edición oficial disponible en almacén central Lima de ${formTitle.trim()} por ${formAuthor.trim()}.`,
-        format: 'Rústica Editorial',
-        pages: '200 págs',
-        language: 'Español',
+        reviews: 0,
+        synopsis:
+          formSynopsis.trim() ||
+          `Edición oficial disponible en almacén central Lima de ${formTitle.trim()} por ${formAuthor.trim()}.`,
+        format: formFormat,
+        pages: formCategory === 'accesorios' ? 'Edición estándar' : '200 págs',
+        language: formLanguage,
         dimensions: '13.5 x 20.0 cm',
         genre: CATEGORY_LABELS[formCategory],
-        isbn: formIsbn.trim() || '978-612-000-000-1',
+        isbn: formIsbn.trim() || `978-612-${String(counter).padStart(6, '0')}-0`,
         isRecent: true,
       };
       onCreateProduct(newProduct);
@@ -649,34 +733,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               );
             })}
           </section>
-
-          {/* Tab Switcher */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {adminNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`px-4 py-2.5 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
-                    isActive
-                      ? 'bg-[#0b041d] dark:bg-[#6844c7] text-white shadow-sm'
-                      : 'bg-white dark:bg-[#170e2e] text-[#49454d] dark:text-[#cec0e4] hover:bg-[#efeeea] dark:hover:bg-[#241b36]'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
-                  {item.badge !== undefined && (
-                    <span className="bg-[#6844c7] dark:bg-[#241b36] text-white text-[10px] px-2 py-0.5 rounded-full tabular-nums">
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
 
           {/* TAB 1: INVENTORY & STOCK CRUD */}
           {activeTab === 'inventory' && (
@@ -1424,7 +1480,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <form
             onSubmit={handleSaveProduct}
-            className="bg-white dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="bg-white dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] rounded-2xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -1479,12 +1535,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     type="text"
                     value={formPublisher}
                     onChange={(e) => setFormPublisher(e.target.value)}
+                    placeholder="Ej. Panini Manga / Alianza Editorial"
                     className="w-full bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl px-3.5 py-2.5 text-[#0b041d] dark:text-white focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
                   <label className="text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4] block mb-1">
                     Categoría
@@ -1503,7 +1560,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4] block mb-1">
-                    Precio (S/.)
+                    Precio Venta (S/.)
                   </label>
                   <input
                     type="number"
@@ -1511,6 +1568,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     min="1"
                     value={formPrice}
                     onChange={(e) => setFormPrice(e.target.value)}
+                    className="w-full bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl px-3.5 py-2.5 font-bold text-[#0b041d] dark:text-white tabular-nums focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4] block mb-1">
+                    Precio Antes (Opc.)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.50"
+                    min="0"
+                    value={formPrevPrice}
+                    onChange={(e) => setFormPrevPrice(e.target.value)}
+                    placeholder="Ej. 50.00"
                     className="w-full bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl px-3.5 py-2.5 font-bold text-[#0b041d] dark:text-white tabular-nums focus:outline-none"
                   />
                 </div>
@@ -1528,7 +1599,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4] block mb-1">
                     ISBN / Código
@@ -1537,20 +1608,103 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     type="text"
                     value={formIsbn}
                     onChange={(e) => setFormIsbn(e.target.value)}
+                    placeholder="Ej. 978-612-000-001-0"
                     className="w-full bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl px-3.5 py-2.5 font-mono text-[#0b041d] dark:text-white focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4] block mb-1">
-                    URL de Portada
+                    Idioma
                   </label>
-                  <input
-                    type="text"
-                    value={formImage}
-                    onChange={(e) => setFormImage(e.target.value)}
-                    className="w-full bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl px-3.5 py-2.5 text-[#0b041d] dark:text-white focus:outline-none"
-                  />
+                  <select
+                    value={formLanguage}
+                    onChange={(e) => setFormLanguage(e.target.value)}
+                    className="w-full bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl px-3 py-2.5 font-semibold text-[#0b041d] dark:text-white focus:outline-none cursor-pointer"
+                  >
+                    <option value="Español">Español</option>
+                    <option value="Inglés">Inglés</option>
+                    <option value="Japonés">Japonés</option>
+                  </select>
                 </div>
+                <div>
+                  <label className="text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4] block mb-1">
+                    Formato
+                  </label>
+                  <select
+                    value={formFormat}
+                    onChange={(e) => setFormFormat(e.target.value)}
+                    className="w-full bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl px-3 py-2.5 font-semibold text-[#0b041d] dark:text-white focus:outline-none cursor-pointer"
+                  >
+                    <option value="Rústica Editorial">Tapa blanda</option>
+                    <option value="Tapa Dura (Cartoné)">Tapa dura</option>
+                    <option value="Edición Kanzenban">Ed. Kanzenban</option>
+                    <option value="Coleccionable">Coleccionable</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Cover Upload + URL + Live Preview */}
+              <div className="bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl p-3.5 border border-[#e4e2de] dark:border-[#2d214a] space-y-2.5">
+                <span className="text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4] block">
+                  Portada del Producto (sube una imagen o pega un enlace)
+                </span>
+                <div className="flex items-start gap-3.5">
+                  <div className="w-20 aspect-[2/3] rounded-lg overflow-hidden bg-[#eae8e4] dark:bg-[#170e2e] shrink-0 border border-[#e4e2de] dark:border-[#2d214a]">
+                    <CoverImage
+                      src={formImage}
+                      alt={formTitle || 'Vista previa'}
+                      title={formTitle || 'Nueva Obra'}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#6844c7] hover:bg-[#5028ad] text-white text-[12px] font-bold cursor-pointer transition-colors">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{isUploadingCover ? 'Cargando...' : 'Subir imagen'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleCoverFileChange}
+                          className="hidden"
+                        />
+                      </label>
+                      {formImage && (
+                        <button
+                          type="button"
+                          onClick={() => setFormImage('')}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#eae8e4] dark:bg-[#241b36] text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4] hover:text-[#0b041d] dark:hover:text-white cursor-pointer"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={formImage.startsWith('data:') ? '' : formImage}
+                      onChange={(e) => setFormImage(e.target.value)}
+                      placeholder={
+                        formImage.startsWith('data:')
+                          ? 'Imagen cargada desde tu dispositivo ✓'
+                          : 'O pega un enlace web (https://...)'
+                      }
+                      className="w-full bg-white dark:bg-[#170e2e] rounded-lg px-3 py-2 text-[12px] text-[#0b041d] dark:text-white border border-[#e4e2de] dark:border-[#2d214a] focus:outline-none focus:ring-2 focus:ring-[#6844c7]/30"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4] block mb-1">
+                  Sinopsis / Descripción (Opcional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={formSynopsis}
+                  onChange={(e) => setFormSynopsis(e.target.value)}
+                  placeholder="Describe brevemente la trama, edición o características del producto..."
+                  className="w-full bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl px-3.5 py-2 text-[12px] text-[#0b041d] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#6844c7]/30 resize-none"
+                />
               </div>
             </div>
 

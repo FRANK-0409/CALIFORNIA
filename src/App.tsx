@@ -21,6 +21,7 @@ import {
 import {
   INITIAL_PRODUCTS,
 } from './data/catalog';
+import { PRUNED_CATALOG_SKUS } from './data/prunedSkus';
 import { INITIAL_REVIEWS } from './data/reviews';
 import {
   DbOrderRow,
@@ -164,13 +165,7 @@ function readStorage<T>(key: string, fallback: T): T {
   }
 }
 
-const REMOVED_DUPLICATE_SKUS = new Set([
-  'MNG-POP-022',
-  'LIB-POP-015',
-  'LIB-BS-001',
-  'COM-028',
-  'COM-POP-012',
-]);
+const REMOVED_DUPLICATE_SKUS = PRUNED_CATALOG_SKUS;
 
 export default function App() {
   const [products, setProducts] = useState<Product[]>(() =>
@@ -1730,6 +1725,8 @@ export default function App() {
         activeRoute={activeRoute}
         activeCategory={selectedCategory}
         onNavigate={handleNavigate}
+        products={products}
+        onSelectProduct={handleSelectProduct}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onSearchSubmit={() => handleNavigate('catalogo')}
