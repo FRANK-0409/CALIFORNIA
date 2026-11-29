@@ -1,24 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Loader2, ShieldCheck, Smartphone, AlertTriangle } from 'lucide-react';
-
-interface QrSessionData {
-  sessionId: string;
-  refCode: string;
-  wallet: 'Yape' | 'Plin';
-  amount: number;
-  itemsSummary: string;
-  customerName: string;
-  status: 'pending' | 'paid' | 'expired';
-  operationCode?: string;
-  expiresAt: number;
-}
+import { confirmQrPaySession, getQrPaySession, QrPaySession } from '../utils/qrPaySession';
 
 interface MobileQrPayPageProps {
   sessionId: string;
 }
 
 export const MobileQrPayPage: React.FC<MobileQrPayPageProps> = ({ sessionId }) => {
-  const [session, setSession] = useState<QrSessionData | null>(null);
+  const [session, setSession] = useState<QrPaySession | null>(null);
   const [wallet, setWallet] = useState<'Yape' | 'Plin'>('Yape');
   const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] = useState(false);
@@ -27,12 +16,8 @@ export const MobileQrPayPage: React.FC<MobileQrPayPageProps> = ({ sessionId }) =
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetch(`/api/qr-pay/sessions/${encodeURIComponent(sessionId)}`)
-      .then(async (res) => {
-        const data = (await res.json()) as QrSessionData & { error?: string };
-        if (!res.ok) {
-          throw new Error(data.error || 'No se encontró esta sesión de pago QR.');
-        }
+    getQrPaySession(sessionId)
+      .then((data) => {
         if (active) {
           setSession(data);
           setWallet(data.wallet === 'Plin' ? 'Plin' : 'Yape');
@@ -60,18 +45,7 @@ export const MobileQrPayPage: React.FC<MobileQrPayPageProps> = ({ sessionId }) =
     setConfirming(true);
     setErrorMsg('');
     try {
-      const res = await fetch(
-        `/api/qr-pay/sessions/${encodeURIComponent(session.sessionId)}/confirm`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ wallet }),
-        }
-      );
-      const data = (await res.json()) as QrSessionData & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'No se pudo autorizar el pago.');
-      }
+      const data = await confirmQrPaySession(session.sessionId, wallet);
       setSession(data);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Error al confirmar el pago.');

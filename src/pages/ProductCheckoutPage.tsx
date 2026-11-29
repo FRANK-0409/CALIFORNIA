@@ -59,6 +59,7 @@ import {
   generatePaymentUrlQrDataUrl,
   WalletBrand,
 } from '../utils/qrGenerator';
+import { createQrPaySession, getQrPaySession } from '../utils/qrPaySession';
 import { CommunityReviewsSummary } from '../components/CommunityReviewsSummary';
 import {
   getBrowserPushPermission,
@@ -408,25 +409,18 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
 
     Promise.all([
       resolveOrigin(),
-      fetch('/api/qr-pay/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          wallet: walletBrand,
-          amount: grandTotal,
-          refCode: qrRefCode,
-          itemsSummary,
-          customerName: customerName.trim() || 'Cliente CALIFORNIA',
-        }),
-      }).then(async (res) => {
-        if (!res.ok) throw new Error('QR session error');
-        return (await res.json()) as { sessionId: string };
+      createQrPaySession({
+        wallet: walletBrand,
+        amount: grandTotal,
+        refCode: qrRefCode,
+        itemsSummary,
+        customerName: customerName.trim() || 'Cliente CALIFORNIA',
       }),
     ])
-      .then(async ([baseOrigin, { sessionId }]) => {
+      .then(async ([baseOrigin, session]) => {
         if (cancelled) return;
-        const payUrl = `${baseOrigin}/pago-movil/${sessionId}`;
-        setQrSessionId(sessionId);
+        const payUrl = `${baseOrigin}/pago-movil/${session.sessionId}`;
+        setQrSessionId(session.sessionId);
         setQrPayUrl(payUrl);
         setQrSessionStatus('pending');
         const qrImg = await generatePaymentUrlQrDataUrl(payUrl, walletBrand);
@@ -444,7 +438,7 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [paymentMethod, walletBrand, grandTotal, qrRefCode, qrLanOrigin]);
+  }, [checkoutStep, paymentMethod, walletBrand, grandTotal, qrRefCode, qrLanOrigin]);
 
   useEffect(() => {
     if (paymentMethod !== 'Yape / Plin QR') return;
@@ -697,13 +691,7 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
 
     const pollId = window.setInterval(async () => {
       try {
-        const res = await fetch(`/api/qr-pay/sessions/${encodeURIComponent(qrSessionId)}`);
-        if (!res.ok) return;
-        const data = (await res.json()) as {
-          status?: 'pending' | 'paid' | 'expired';
-          operationCode?: string;
-          wallet?: WalletBrand;
-        };
+        const data = await getQrPaySession(qrSessionId);
 
         if (data.status === 'expired') {
           setQrSessionStatus('expired');
