@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, ShoppingCart, Trash2, X } from 'lucide-react';
+import { Bell, BellRing, Heart, ShoppingCart, Trash2, X } from 'lucide-react';
 import { Product } from '../types';
 import { CoverImage } from './BrandLogo';
 
@@ -8,6 +8,8 @@ interface WishlistModalProps {
   onClose: () => void;
   products: Product[];
   wishlist: string[];
+  stockAlerts?: string[];
+  onToggleStockAlert?: (product: Product) => void;
   onToggleWishlist: (sku: string) => void;
   onAddToCart: (product: Product) => void;
   onSelectProduct: (product: Product) => void;
@@ -18,6 +20,8 @@ export const WishlistModal: React.FC<WishlistModalProps> = ({
   onClose,
   products,
   wishlist,
+  stockAlerts = [],
+  onToggleStockAlert,
   onToggleWishlist,
   onAddToCart,
   onSelectProduct,
@@ -97,15 +101,40 @@ export const WishlistModal: React.FC<WishlistModalProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={product.stock === 0}
-                    onClick={() => onAddToCart(product)}
-                    aria-label="Mover al carrito"
-                    className="p-2 rounded-lg bg-[#6844c7] text-white hover:bg-[#5028ad] disabled:opacity-40 cursor-pointer"
-                  >
-                    <ShoppingCart className="w-4 h-4" />
-                  </button>
+                  {product.stock === 0 && onToggleStockAlert ? (
+                    <button
+                      type="button"
+                      onClick={() => onToggleStockAlert(product)}
+                      title={
+                        stockAlerts.includes(product.sku)
+                          ? 'Alerta de stock activa (clic para quitar)'
+                          : 'Agotado — Avísame cuando llegue'
+                      }
+                      aria-label={`Avísame cuando haya stock de ${product.shortTitle}`}
+                      className={`px-2.5 py-2 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                        stockAlerts.includes(product.sku)
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-amber-500 hover:bg-amber-600 text-white'
+                      }`}
+                    >
+                      {stockAlerts.includes(product.sku) ? (
+                        <BellRing className="w-3.5 h-3.5" />
+                      ) : (
+                        <Bell className="w-3.5 h-3.5" />
+                      )}
+                      <span>{stockAlerts.includes(product.sku) ? 'Activo' : 'Avísame'}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={product.stock === 0}
+                      onClick={() => onAddToCart(product)}
+                      aria-label="Mover al carrito"
+                      className="p-2 rounded-lg bg-[#6844c7] text-white hover:bg-[#5028ad] disabled:opacity-40 cursor-pointer"
+                    >
+                      <ShoppingCart className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onToggleWishlist(product.sku)}

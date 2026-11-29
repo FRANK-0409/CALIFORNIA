@@ -30,6 +30,7 @@ import type { SupportTab } from '../components/SupportWidget';
 
 interface HomePageProps {
   products: Product[];
+  recentlyViewed?: Product[];
   cart: CartItem[];
   wishlist: string[];
   stockAlerts?: string[];
@@ -48,6 +49,7 @@ interface HomePageProps {
 
 export const HomePage: React.FC<HomePageProps> = ({
   products,
+  recentlyViewed = [],
   cart,
   wishlist,
   stockAlerts = [],
@@ -1071,6 +1073,52 @@ export const HomePage: React.FC<HomePageProps> = ({
           })}
         </div>
       </section>
+
+      {/* VISTOS RECIENTEMENTE */}
+      {recentlyViewed.length > 0 && (
+        <section className="max-w-screen-2xl mx-auto px-6 lg:px-12 pb-12 w-full">
+          <div className="flex items-center justify-between mb-5 gap-4">
+            <div>
+              <span className="text-[11px] uppercase tracking-wider text-[#6844c7] dark:text-[#c4b0ff] font-black block">
+                Tu Historial Reciente
+              </span>
+              <h3 className="text-[22px] font-bold text-[#0b041d] dark:text-white">
+                Vistos recientemente
+              </h3>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4">
+            {recentlyViewed.slice(0, 6).map((item) => (
+              <button
+                key={`recent-view-${item.sku}`}
+                type="button"
+                onClick={() => onSelectProduct(item)}
+                className="text-left bg-white dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] rounded-xl p-3 shadow-sm hover:shadow-lg transition-all cursor-pointer group flex flex-col justify-between"
+              >
+                <div>
+                  <div className="w-full aspect-[2/3] rounded-lg overflow-hidden bg-[#efeeea] dark:bg-[#241b36] mb-2.5">
+                    <CoverImage
+                      src={item.image}
+                      alt={item.shortTitle}
+                      title={item.shortTitle}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                  </div>
+                  <span className="text-[12px] font-bold text-[#0b041d] dark:text-white line-clamp-1 group-hover:text-[#6844c7] dark:group-hover:text-[#c4b0ff]">
+                    {item.shortTitle}
+                  </span>
+                  <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4] block truncate">
+                    {item.author}
+                  </span>
+                </div>
+                <span className="text-[13px] font-extrabold text-[#6844c7] dark:text-[#c4b0ff] mt-2 block tabular-nums">
+                  S/ {item.price.toFixed(2)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 7. NEWSLETTER */}
       <section className="max-w-screen-2xl mx-auto px-6 lg:px-12 pb-16 w-full">

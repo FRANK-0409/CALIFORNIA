@@ -61,6 +61,7 @@ interface AdminDashboardPageProps {
   onUpdateProduct: (product: Product) => void;
   onDeleteProduct: (sku: string) => void;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  onUpdateOrderTracking?: (orderId: string, courierName: string, trackingCode: string) => void;
   onDeleteReview?: (reviewId: string) => void;
   onUpdateTicketStatus?: (ticketId: string, status: SupportTicket['status']) => void;
   onNavigate: (route: PageRoute, category?: CategoryKey | 'all') => void;
@@ -130,6 +131,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   onUpdateProduct,
   onDeleteProduct,
   onUpdateOrderStatus,
+  onUpdateOrderTracking,
   onDeleteReview,
   onUpdateTicketStatus,
   onNavigate,
@@ -145,9 +147,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<CategoryKey | 'all'>('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out' | 'promo'>('all');
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderStatus | 'all'>('all');
+  const [orderSearch, setOrderSearch] = useState('');
   const [inventoryPage, setInventoryPage] = useState(1);
   const [expandedSeriesKeys, setExpandedSeriesKeys] = useState<Record<string, boolean>>({});
   const [isSyncing, setIsSyncing] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [trackingCourier, setTrackingCourier] = useState('Olva Courier');
+  const [trackingCodeInput, setTrackingCodeInput] = useState('');
   const INVENTORY_PAGE_SIZE = 25;
 
   const [stockTarget, setStockTarget] = useState<Product | null>(null);
@@ -230,9 +236,24 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   };
 
   const filteredOrders = useMemo(() => {
-    if (orderStatusFilter === 'all') return orders;
-    return orders.filter((o) => o.status === orderStatusFilter);
-  }, [orders, orderStatusFilter]);
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      const matchStatus = orderStatusFilter === 'all' || o.status === orderStatusFilter;
+      const matchQ =
+        !q ||
+        o.id.toLowerCase().includes(q) ||
+        o.customerName.toLowerCase().includes(q) ||
+        o.documentNumber.toLowerCase().includes(q) ||
+        o.email.toLowerCase().includes(q) ||
+        o.paymentMethod.toLowerCase().includes(q);
+      return matchStatus && matchQ;
+    });
+  }, [orders, orderStatusFilter, orderSearch]);
+
+  const filteredOrdersRevenue = useMemo(
+    () => filteredOrders.reduce((acc, o) => acc + o.total, 0),
+    [filteredOrders]
+  );
 
   const adminNavItems: {
     id: AdminTab;
@@ -934,7 +955,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => onDeleteProduct(singleProduct.sku)}
+                                    onClick={() => setDeleteTarget(singleProduct)}
                                     title="Eliminar SKU"
                                     className="p-1.5 rounded-lg bg-[#efeeea] dark:bg-[#241b36] hover:bg-[#ffdad6] text-[#49454d] dark:text-[#cec0e4] hover:text-[#ba1a1a] cursor-pointer"
                                   >
@@ -1020,7 +1041,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() => onDeleteProduct(vol.sku)}
+                                        onClick={() => setDeleteTarget(vol)}
                                         title="Eliminar SKU"
                                         className="p-1.5 rounded-lg bg-[#efeeea] dark:bg-[#241b36] hover:bg-[#ffdad6] text-[#49454d] dark:text-[#cec0e4] hover:text-[#ba1a1a] cursor-pointer"
                                       >
@@ -1093,6 +1114,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </p>
                 </div>
                 <div className="flex items-center gap-2.5 flex-wrap">
+                  <div className="flex items-center gap-2 bg-[#f5f3ef] dark:bg-[#0b041d] border border-transparent dark:border-[#2d214a] rounded-xl px-3 py-1.5 w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-[#49454d] dark:text-[#cec0e4] shrink-0" />
+                    <input
+                      type="text"
+                      value={orderSearch}
+                      onChange={(e) => setOrderSearch(e.target.value)}
+                      placeholder="Buscar #orden, cliente, DNI..."
+                      className="w-full bg-transparent text-[12px] text-[#0b041d] dark:text-white placeholder:text-[#7a757d] focus:outline-none"
+                    />
+                  </div>
                   <select
                     value={orderStatusFilter}
                     onChange={(e) =>
@@ -1107,7 +1138,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <option value="completado">Entregado</option>
                   </select>
                   <span className="bg-[#e8ddff] dark:bg-[#311f5e] text-[#310082] dark:text-[#e8ddff] text-[12px] font-bold px-3 py-1 rounded-full tabular-nums shrink-0">
-                    Total: S/. {totalRevenue.toFixed(2)}
+                    Total: S/. {filteredOrdersRevenue.toFixed(2)}
                   </span>
                 </div>
               </div>
@@ -1203,7 +1234,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <td className="py-3.5 px-5 text-right">
                             <button
                               type="button"
-                              onClick={() => setSelectedOrder(order)}
+                              onClick={() => {
+                                setSelectedOrder(order);
+                                setTrackingCourier(order.courierName || 'Olva Courier');
+                                setTrackingCodeInput(order.trackingCode || '');
+                              }}
                               className="px-3 py-1.5 rounded-lg bg-[#efeeea] dark:bg-[#241b36] hover:bg-[#0b041d] dark:hover:bg-[#6844c7] hover:text-white text-[#0b041d] dark:text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -1817,6 +1852,99 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <FileDown className="w-4 h-4" />
               <span>Descargar Comprobante PDF</span>
             </button>
+
+            {onUpdateOrderTracking && (
+              <div className="pt-3 border-t border-[#efeeea] dark:border-[#2d214a] space-y-2">
+                <span className="text-[11px] font-bold text-[#6844c7] dark:text-[#c4b0ff] block">
+                  Código de Rastreo / Courier
+                </span>
+                <div className="flex gap-2">
+                  <select
+                    value={trackingCourier}
+                    onChange={(e) => setTrackingCourier(e.target.value)}
+                    className="bg-[#f5f3ef] dark:bg-[#0b041d] rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-[#0b041d] dark:text-white focus:outline-none"
+                  >
+                    <option value="Olva Courier">Olva Courier</option>
+                    <option value="Shalom">Shalom</option>
+                    <option value="Motorizado Lima">Motorizado Lima</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={trackingCodeInput}
+                    onChange={(e) => setTrackingCodeInput(e.target.value)}
+                    placeholder="Ej. OLV-2026-94812"
+                    className="flex-1 bg-[#f5f3ef] dark:bg-[#0b041d] rounded-lg px-3 py-1.5 text-[12px] font-mono text-[#0b041d] dark:text-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!trackingCodeInput.trim()) return;
+                      onUpdateOrderTracking(
+                        selectedOrder.id,
+                        trackingCourier,
+                        trackingCodeInput.trim()
+                      );
+                      setSelectedOrder((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              courierName: trackingCourier,
+                              trackingCode: trackingCodeInput.trim(),
+                            }
+                          : null
+                      );
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#6844c7] hover:bg-[#5028ad] text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    Guardar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal 4: Confirm Delete SKU */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0b041d]/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setDeleteTarget(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#170e2e] border border-transparent dark:border-[#2d214a] rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <span className="text-[11px] font-mono font-bold text-[#ba1a1a] dark:text-[#ff8a9b]">
+                CONFIRMAR ELIMINACIÓN ({deleteTarget.sku})
+              </span>
+              <h3 className="text-[17px] font-bold text-[#0b041d] dark:text-white">
+                ¿Eliminar "{deleteTarget.shortTitle}"?
+              </h3>
+              <p className="text-[12px] text-[#49454d] dark:text-[#cec0e4]">
+                Esta acción quitará el producto del catálogo activo.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="py-2 rounded-xl bg-[#efeeea] dark:bg-[#241b36] text-[#0b041d] dark:text-white text-[13px] font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteProduct(deleteTarget.sku);
+                  setDeleteTarget(null);
+                }}
+                className="py-2 rounded-xl bg-[#ba1a1a] hover:bg-[#991515] text-white text-[13px] font-bold cursor-pointer"
+              >
+                Sí, eliminar
+              </button>
+            </div>
           </div>
         </div>
       )}

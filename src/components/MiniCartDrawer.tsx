@@ -1,12 +1,13 @@
 import React from 'react';
 import { X, ShoppingBag, Truck, Trash2, Plus, Minus, ArrowRight } from 'lucide-react';
-import { CartItem, PageRoute } from '../types';
+import { CartItem, PageRoute, Product } from '../types';
 import { CoverImage } from './BrandLogo';
 
 interface MiniCartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   cart: CartItem[];
+  products: Product[];
   onUpdateQty: (sku: string, delta: number) => void;
   onRemoveItem: (sku: string) => void;
   onNavigate: (route: PageRoute, scrollToCheckout?: boolean) => void;
@@ -16,6 +17,7 @@ export const MiniCartDrawer: React.FC<MiniCartDrawerProps> = ({
   isOpen,
   onClose,
   cart,
+  products,
   onUpdateQty,
   onRemoveItem,
   onNavigate,
@@ -56,7 +58,11 @@ export const MiniCartDrawer: React.FC<MiniCartDrawerProps> = ({
               <p className="text-[14px] font-medium">Tu bolsa de lectura está vacía.</p>
             </div>
           ) : (
-            cart.map((item) => (
+            cart.map((item) => {
+              const prod = products.find((p) => p.sku === item.sku);
+              const maxStock = prod ? prod.stock : 99;
+              const atStockLimit = item.qty >= maxStock;
+              return (
               <div
                 key={item.sku}
                 className="flex items-center gap-3 p-3 rounded-xl bg-[#f5f3ef] dark:bg-[#1d1338] border border-transparent dark:border-[#2d214a]"
@@ -75,9 +81,16 @@ export const MiniCartDrawer: React.FC<MiniCartDrawerProps> = ({
                   <p className="text-[11px] text-[#49454d] dark:text-[#cec0e4] truncate">
                     {item.author}
                   </p>
-                  <span className="text-[14px] font-bold text-[#6844c7] dark:text-[#c4b0ff] tabular-nums">
-                    S/. {item.price.toFixed(2)}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[14px] font-bold text-[#6844c7] dark:text-[#c4b0ff] tabular-nums">
+                      S/. {item.price.toFixed(2)}
+                    </span>
+                    {atStockLimit && (
+                      <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        Máx. stock ({maxStock})
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <div className="flex items-center bg-white dark:bg-[#120926] rounded-md border border-[#efeeea] dark:border-[#2d214a]">
@@ -94,9 +107,11 @@ export const MiniCartDrawer: React.FC<MiniCartDrawerProps> = ({
                     </span>
                     <button
                       type="button"
+                      disabled={atStockLimit}
                       onClick={() => onUpdateQty(item.sku, 1)}
                       aria-label="Sumar"
-                      className="w-6 h-6 flex items-center justify-center text-[#1b1c1a] dark:text-white hover:text-[#6844c7] cursor-pointer"
+                      title={atStockLimit ? `Stock máximo disponible: ${maxStock}` : 'Sumar unidad'}
+                      className="w-6 h-6 flex items-center justify-center text-[#1b1c1a] dark:text-white hover:text-[#6844c7] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
                     </button>
@@ -111,7 +126,8 @@ export const MiniCartDrawer: React.FC<MiniCartDrawerProps> = ({
                   </button>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
 

@@ -1409,6 +1409,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                           ? order.pickupStore || 'Retiro en tienda'
                           : `${order.district}, ${order.department}`}
                       </p>
+                      {order.trackingCode && (
+                        <p className="text-[11px] font-mono font-bold text-[#6844c7] dark:text-[#c4b0ff]">
+                          Rastreo ({order.courierName || 'Courier'}): {order.trackingCode}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">

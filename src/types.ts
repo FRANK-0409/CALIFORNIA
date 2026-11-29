@@ -72,6 +72,8 @@ export interface Order {
   paymentMethod: 'Yape / Plin QR' | 'Demo Yape' | 'Contra entrega' | 'Tarjeta VISA';
   deliveryMode?: 'delivery' | 'retiro';
   pickupStore?: string;
+  trackingCode?: string;
+  courierName?: string;
   dateLabel: string;
   createdAt?: number;
   status: OrderStatus;

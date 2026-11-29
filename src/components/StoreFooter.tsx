@@ -18,9 +18,14 @@ import type { SupportTab } from './SupportWidget';
 interface StoreFooterProps {
   onNavigate: (route: PageRoute, category?: CategoryKey | 'all') => void;
   onOpenSupport: (tab?: SupportTab) => void;
+  onOpenComplaintsBook?: () => void;
 }
 
-export const StoreFooter: React.FC<StoreFooterProps> = ({ onNavigate, onOpenSupport }) => {
+export const StoreFooter: React.FC<StoreFooterProps> = ({
+  onNavigate,
+  onOpenSupport,
+  onOpenComplaintsBook,
+}) => {
   return (
     <footer className="w-full bg-[#f5f3ef] dark:bg-[#120926] mt-10 border-t border-[#e4e2de]/60 dark:border-[#241b36] transition-colors">
       <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-12 py-12">
@@ -167,9 +172,21 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ onNavigate, onOpenSupp
                   className="hover:text-[#0b041d] dark:hover:text-white transition-colors flex items-center gap-2 cursor-pointer"
                 >
                   <FileText className="w-4 h-4 text-[#6844c7] dark:text-[#9c7afe] shrink-0" />
-                  <span>Atención al Cliente &amp; Reclamos</span>
+                  <span>Atención al Cliente &amp; Consultas</span>
                 </button>
               </li>
+              {onOpenComplaintsBook && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={onOpenComplaintsBook}
+                    className="hover:text-[#0b041d] dark:hover:text-white transition-colors flex items-center gap-2 cursor-pointer font-bold text-[#6844c7] dark:text-[#c4b0ff]"
+                  >
+                    <FileText className="w-4 h-4 shrink-0" />
+                    <span>Libro de Reclamaciones Virtual</span>
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
 

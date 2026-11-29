@@ -4,6 +4,13 @@
  */
 
 import { Component, ErrorInfo, lazy, ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
+import {
+  initGoogleAnalytics,
+  trackEcommerceEvent,
+  trackPageView,
+} from './utils/analytics';
+import { ComplaintsBookModal } from './components/ComplaintsBookModal';
 import {
   CartItem,
   CategoryKey,
@@ -218,9 +225,38 @@ export default function App() {
   );
   const [activeCouponCode, setActiveCouponCode] = useState<string>('');
 
-  const [activeRoute, setActiveRoute] = useState<PageRoute>('inicio');
-  const [selectedCategory, setSelectedCategory] = useState<CategoryKey | 'all'>('all');
-  const [selectedProductSku, setSelectedProductSku] = useState<string>('MNG-003');
+  const [activeRoute, setActiveRoute] = useState<PageRoute>(() => {
+    if (typeof window === 'undefined') return 'inicio';
+    const path = window.location.pathname.toLowerCase();
+    if (path.startsWith('/catalogo')) return 'catalogo';
+    if (path.startsWith('/ofertas')) return 'ofertas';
+    if (path.startsWith('/producto')) return 'detalle';
+    if (path.startsWith('/admin')) return 'admin';
+    return 'inicio';
+  });
+  const [selectedCategory, setSelectedCategory] = useState<CategoryKey | 'all'>(() => {
+    if (typeof window === 'undefined') return 'all';
+    const parts = window.location.pathname.toLowerCase().split('/').filter(Boolean);
+    if (parts[0] === 'catalogo' && parts[1]) {
+      const cat = parts[1] as CategoryKey;
+      if (['mangas', 'novelas-ligeras', 'libros', 'comics', 'accesorios'].includes(cat)) {
+        return cat;
+      }
+    }
+    return 'all';
+  });
+  const [selectedProductSku, setSelectedProductSku] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'MNG-003';
+    const parts = window.location.pathname.split('/').filter(Boolean);
+    if (parts[0]?.toLowerCase() === 'producto' && parts[1]) {
+      return decodeURIComponent(parts[1]);
+    }
+    return 'MNG-003';
+  });
+  const [recentlyViewedSkus, setRecentlyViewedSkus] = useState<string[]>(() =>
+    readStorage<string[]>('california_recently_viewed_v1', [])
+  );
+  const [isComplaintsOpen, setIsComplaintsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
@@ -953,6 +989,75 @@ export default function App() {
     showToast('Ticket actualizado', `#${ticketId} → ${status}`);
   };
 
+  useEffect(() => {
+    initGoogleAnalytics();
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        'california_recently_viewed_v1',
+        JSON.stringify(recentlyViewedSkus)
+      );
+    } catch {
+      // ignore quota error
+    }
+  }, [recentlyViewedSkus]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const parts = window.location.pathname.split('/').filter(Boolean);
+      const head = (parts[0] || '').toLowerCase();
+      if (head === 'catalogo') {
+        setActiveRoute('catalogo');
+        const cat = (parts[1] || 'all').toLowerCase() as CategoryKey | 'all';
+        setSelectedCategory(
+          ['mangas', 'novelas-ligeras', 'libros', 'comics', 'accesorios'].includes(cat)
+            ? cat
+            : 'all'
+        );
+      } else if (head === 'ofertas') {
+        setActiveRoute('ofertas');
+      } else if (head === 'producto' && parts[1]) {
+        setSelectedProductSku(decodeURIComponent(parts[1]));
+        setActiveRoute('detalle');
+      } else if (head === 'admin') {
+        setActiveRoute('admin');
+      } else {
+        setActiveRoute('inicio');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    trackPageView(window.location.pathname || '/');
+  }, [activeRoute, selectedCategory, selectedProductSku]);
+
+  const pushRouteUrl = (
+    route: PageRoute,
+    category?: CategoryKey | 'all',
+    sku?: string
+  ) => {
+    if (typeof window === 'undefined') return;
+    let nextPath = '/';
+    if (route === 'catalogo') {
+      const cat = category ?? selectedCategory;
+      nextPath = cat && cat !== 'all' ? `/catalogo/${cat}` : '/catalogo';
+    } else if (route === 'ofertas') {
+      nextPath = '/ofertas';
+    } else if (route === 'detalle') {
+      const targetSku = sku || selectedProductSku;
+      nextPath = targetSku ? `/producto/${encodeURIComponent(targetSku)}` : '/producto';
+    } else if (route === 'admin') {
+      nextPath = '/admin';
+    }
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+  };
+
   const handleNavigate = (route: PageRoute, category?: CategoryKey | 'all') => {
     if (route === 'admin' && !isAdmin) {
       showToast(
@@ -967,6 +1072,7 @@ export default function App() {
     if (category !== undefined) {
       setSelectedCategory(category);
     }
+    pushRouteUrl(route, category);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -982,6 +1088,15 @@ export default function App() {
   const handleSelectProduct = (product: Product) => {
     setSelectedProductSku(product.sku);
     setActiveRoute('detalle');
+    setRecentlyViewedSkus((prev) =>
+      [product.sku, ...prev.filter((s) => s !== product.sku)].slice(0, 6)
+    );
+    pushRouteUrl('detalle', undefined, product.sku);
+    trackEcommerceEvent('view_item', {
+      item_id: product.sku,
+      item_name: product.title,
+      price: product.price,
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1037,12 +1152,22 @@ export default function App() {
       showToast('Producto sin stock', 'Pronto tendremos reposición en Lima.', 'warning');
       return;
     }
+    const currentQty = cart.find((item) => item.sku === product.sku)?.qty || 0;
+    const allowedAdd = Math.min(qty, Math.max(0, product.stock - currentQty));
+    if (allowedAdd <= 0) {
+      showToast(
+        'Stock máximo alcanzado',
+        `Solo quedan ${product.stock} unidades disponibles de ${product.shortTitle}.`,
+        'warning'
+      );
+      return;
+    }
     setCart((prev) => {
       const existing = prev.find((item) => item.sku === product.sku);
       if (existing) {
         return prev.map((item) =>
           item.sku === product.sku
-            ? { ...item, qty: item.qty + qty }
+            ? { ...item, qty: Math.min(product.stock, item.qty + allowedAdd) }
             : item
         );
       }
@@ -1053,14 +1178,20 @@ export default function App() {
           title: product.title,
           author: product.author,
           price: product.price,
-          qty,
+          qty: allowedAdd,
           image: product.image,
         },
       ];
     });
+    trackEcommerceEvent('add_to_cart', {
+      item_id: product.sku,
+      item_name: product.title,
+      price: product.price,
+      quantity: allowedAdd,
+    });
     showToast(
       'Agregado a tu bolsa',
-      `${qty}x ${product.shortTitle} · S/ ${(product.price * qty).toFixed(2)}`
+      `${allowedAdd}x ${product.shortTitle} · S/ ${(product.price * allowedAdd).toFixed(2)}`
     );
   };
 
@@ -1068,16 +1199,45 @@ export default function App() {
     handleAddToCart(product, 1);
     setSelectedProductSku(product.sku);
     setActiveRoute('detalle');
+    pushRouteUrl('detalle', undefined, product.sku);
     scrollToCheckoutPanel();
   };
 
   const handleUpdateCartQty = (sku: string, delta: number) => {
+    const prod = products.find((p) => p.sku === sku);
+    const maxStock = prod ? prod.stock : 99;
     setCart((prev) =>
       prev
-        .map((item) =>
-          item.sku === sku ? { ...item, qty: item.qty + delta } : item
-        )
+        .map((item) => {
+          if (item.sku !== sku) return item;
+          const nextQty = item.qty + delta;
+          if (delta > 0 && nextQty > maxStock) {
+            showToast(
+              'Tope de stock disponible',
+              `Solo hay ${maxStock} unidades en almacén.`,
+              'warning'
+            );
+            return { ...item, qty: maxStock };
+          }
+          return { ...item, qty: nextQty };
+        })
         .filter((item) => item.qty > 0)
+    );
+  };
+
+  const handleUpdateOrderTracking = (
+    orderId: string,
+    courierName: string,
+    trackingCode: string
+  ) => {
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId ? { ...o, courierName, trackingCode } : o
+      )
+    );
+    showToast(
+      'Rastreo actualizado',
+      `#${orderId} · ${courierName}: ${trackingCode}`
     );
   };
 
@@ -1642,6 +1802,7 @@ export default function App() {
               onUpdateProduct={handleUpdateProduct}
               onDeleteProduct={handleDeleteProduct}
               onUpdateOrderStatus={handleUpdateOrderStatus}
+              onUpdateOrderTracking={handleUpdateOrderTracking}
               onDeleteReview={handleDeleteReview}
               onUpdateTicketStatus={handleUpdateTicketStatus}
               onNavigate={handleNavigate}
@@ -1747,6 +1908,9 @@ export default function App() {
         {activeRoute === 'inicio' && (
           <HomePage
             products={products}
+            recentlyViewed={recentlyViewedSkus
+              .map((sku) => products.find((p) => p.sku === sku))
+              .filter((p): p is Product => Boolean(p))}
             cart={cart}
             wishlist={wishlist}
             stockAlerts={stockAlerts}
@@ -1812,12 +1976,17 @@ export default function App() {
         )}
       </main>
 
-      <StoreFooter onNavigate={handleNavigate} onOpenSupport={handleOpenSupport} />
+      <StoreFooter
+        onNavigate={handleNavigate}
+        onOpenSupport={handleOpenSupport}
+        onOpenComplaintsBook={() => setIsComplaintsOpen(true)}
+      />
 
       <MiniCartDrawer
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
         cart={cart}
+        products={products}
         onUpdateQty={handleUpdateCartQty}
         onRemoveItem={handleRemoveCartItem}
         onNavigate={(route, scrollToCheckout) => {
@@ -1833,6 +2002,8 @@ export default function App() {
         onClose={() => setIsWishlistOpen(false)}
         products={products}
         wishlist={wishlist}
+        stockAlerts={stockAlerts}
+        onToggleStockAlert={handleToggleStockAlert}
         onToggleWishlist={handleToggleWishlist}
         onAddToCart={(p) => handleAddToCart(p, 1)}
         onSelectProduct={handleSelectProduct}
@@ -1906,7 +2077,17 @@ export default function App() {
         onShowToast={showToast}
       />
 
+      <ComplaintsBookModal
+        isOpen={isComplaintsOpen}
+        onClose={() => setIsComplaintsOpen(false)}
+        account={account}
+        orders={userOrders}
+        onCreateTicket={handleCreateTicket}
+        onShowToast={showToast}
+      />
+
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      <Analytics />
     </div>
   );
 }
