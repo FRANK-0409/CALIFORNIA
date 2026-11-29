@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import express, { Request, Response } from 'express';
+import os from 'os';
+import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
@@ -23,6 +25,46 @@ interface ReviewSummaryRequestBody {
   categoryLabel?: string;
   rating?: number;
   reviews?: ReviewPayloadItem[];
+}
+
+interface QrPaySession {
+  sessionId: string;
+  refCode: string;
+  wallet: 'Yape' | 'Plin';
+  amount: number;
+  itemsSummary: string;
+  customerName: string;
+  status: 'pending' | 'paid' | 'expired';
+  operationCode?: string;
+  createdAt: number;
+  expiresAt: number;
+  paidAt?: number;
+}
+
+const qrPaySessions = new Map<string, QrPaySession>();
+
+function getLocalLanIp(): string | null {
+  const interfaces = os.networkInterfaces();
+  for (const name of Object.keys(interfaces)) {
+    const entries = interfaces[name] || [];
+    for (const entry of entries) {
+      if (entry.family === 'IPv4' && !entry.internal) {
+        return entry.address;
+      }
+    }
+  }
+  return null;
+}
+
+function pruneExpiredQrSessions() {
+  const now = Date.now();
+  for (const [id, session] of qrPaySessions.entries()) {
+    if (now - session.createdAt > 30 * 60 * 1000) {
+      qrPaySessions.delete(id);
+    } else if (session.status === 'pending' && now > session.expiresAt) {
+      session.status = 'expired';
+    }
+  }
 }
 
 async function createServer() {
@@ -163,6 +205,84 @@ async function createServer() {
         error: message,
       });
     }
+  });
+
+  app.get('/api/qr-pay/network', (_req: Request, res: Response) => {
+    const lanIp = getLocalLanIp();
+    return res.json({
+      lanIp,
+      port: PORT,
+      originHint: lanIp ? `http://${lanIp}:${PORT}` : null,
+    });
+  });
+
+  app.post('/api/qr-pay/sessions', (req: Request, res: Response) => {
+    pruneExpiredQrSessions();
+    const body = (req.body || {}) as {
+      wallet?: string;
+      amount?: number;
+      refCode?: string;
+      itemsSummary?: string;
+      customerName?: string;
+    };
+
+    const amount = Number(body.amount || 0);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'El monto debe ser mayor a S/ 0.00.' });
+    }
+
+    const wallet = body.wallet === 'Plin' ? 'Plin' : 'Yape';
+    const sessionId = crypto.randomBytes(6).toString('hex');
+    const now = Date.now();
+    const session: QrPaySession = {
+      sessionId,
+      refCode: String(body.refCode || `CAL-${Math.floor(1000 + Math.random() * 9000)}`).trim(),
+      wallet,
+      amount: Number(amount.toFixed(2)),
+      itemsSummary: String(body.itemsSummary || 'Pedido en CALIFORNIA Libros & Manga').slice(0, 180),
+      customerName: String(body.customerName || 'Cliente CALIFORNIA').slice(0, 80),
+      status: 'pending',
+      createdAt: now,
+      expiresAt: now + 10 * 60 * 1000,
+    };
+
+    qrPaySessions.set(sessionId, session);
+    return res.status(201).json(session);
+  });
+
+  app.get('/api/qr-pay/sessions/:sessionId', (req: Request, res: Response) => {
+    pruneExpiredQrSessions();
+    const sessionId = String(req.params.sessionId || '').trim();
+    const session = qrPaySessions.get(sessionId);
+    if (!session) {
+      return res.status(404).json({ error: 'Sesión de pago QR no encontrada o expirada.' });
+    }
+    return res.json(session);
+  });
+
+  app.post('/api/qr-pay/sessions/:sessionId/confirm', (req: Request, res: Response) => {
+    pruneExpiredQrSessions();
+    const sessionId = String(req.params.sessionId || '').trim();
+    const session = qrPaySessions.get(sessionId);
+    if (!session) {
+      return res.status(404).json({ error: 'Sesión de pago QR no encontrada o expirada.' });
+    }
+    if (session.status === 'expired') {
+      return res.status(410).json({ error: 'Este QR ya expiró. Renuévalo en la tienda.' });
+    }
+
+    const body = (req.body || {}) as { wallet?: string };
+    if (body.wallet === 'Yape' || body.wallet === 'Plin') {
+      session.wallet = body.wallet;
+    }
+
+    if (session.status !== 'paid') {
+      session.status = 'paid';
+      session.operationCode = String(Math.floor(100000 + Math.random() * 900000));
+      session.paidAt = Date.now();
+    }
+
+    return res.json(session);
   });
 
   if (!IS_PROD) {

@@ -24,6 +24,18 @@ function computeCrc16Ccitt(input: string): string {
   return crc.toString(16).toUpperCase().padStart(4, '0');
 }
 
+function renderQrDataUrl(payload: string, wallet: WalletBrand): Promise<string> {
+  return QRCode.toDataURL(payload, {
+    errorCorrectionLevel: 'H',
+    margin: 2,
+    width: 360,
+    color: {
+      dark: wallet === 'Yape' ? '#2c0b3d' : '#053b4a',
+      light: '#ffffff',
+    },
+  });
+}
+
 /**
  * Generates a scannable EMVCo-style Peru QR data URL encoding merchant details,
  * currency (PEN), exact amount, operation reference, and a valid CRC-16/CCITT checksum.
@@ -50,13 +62,15 @@ export async function generatePaymentQrDataUrl({
   ].join('');
   const emvPayload = `${bodyWithoutCrc}${computeCrc16Ccitt(bodyWithoutCrc)}`;
 
-  return QRCode.toDataURL(emvPayload, {
-    errorCorrectionLevel: 'H',
-    margin: 2,
-    width: 360,
-    color: {
-      dark: wallet === 'Yape' ? '#2c0b3d' : '#053b4a',
-      light: '#ffffff',
-    },
-  });
+  return renderQrDataUrl(emvPayload, wallet);
+}
+
+/**
+ * Generates a scannable QR data URL pointing to the live mobile demo payment page.
+ */
+export async function generatePaymentUrlQrDataUrl(
+  paymentUrl: string,
+  wallet: WalletBrand
+): Promise<string> {
+  return renderQrDataUrl(paymentUrl, wallet);
 }

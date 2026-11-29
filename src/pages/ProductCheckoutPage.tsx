@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight,
   ZoomIn,
@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   CheckCircle2,
   X,
+  ArrowLeft,
   ArrowRight,
   MapPin,
   Store,
@@ -28,6 +29,7 @@ import {
   Lock,
   Loader2,
   FileDown,
+  FileText,
   Receipt,
   MessageSquare,
   Send,
@@ -42,14 +44,21 @@ import {
 } from 'lucide-react';
 import { CartItem, CategoryKey, Order, PageRoute, Product, ProductReview, UserAccount } from '../types';
 import { CoverImage, AvatarImage } from '../components/BrandLogo';
-import { downloadOrderReceiptPdf } from '../utils/pdfReceipt';
+import {
+  downloadDigitalEditionPdf,
+  downloadOrderReceiptPdf,
+} from '../utils/pdfReceipt';
 import {
   PROMO_COUPONS,
   evaluateCoupon,
   getRecommendedForProduct,
 } from '../utils/recommendations';
 import { getSeriesForProduct } from '../utils/seriesGrouping';
-import { generatePaymentQrDataUrl, WalletBrand } from '../utils/qrGenerator';
+import {
+  generatePaymentQrDataUrl,
+  generatePaymentUrlQrDataUrl,
+  WalletBrand,
+} from '../utils/qrGenerator';
 import { CommunityReviewsSummary } from '../components/CommunityReviewsSummary';
 import {
   getBrowserPushPermission,
@@ -150,8 +159,10 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
     );
   }, [seriesGroup.volumes, volumeSearch]);
 
-  // Delivery vs Store Pickup
-  const [deliveryMode, setDeliveryMode] = useState<'delivery' | 'retiro'>('delivery');
+  // Checkout Wizard Step & Delivery / Digital PDF Mode
+  const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3>(1);
+  const [fulfillmentMode, setFulfillmentMode] = useState<'delivery' | 'retiro' | 'digital'>('delivery');
+  const deliveryMode: 'delivery' | 'retiro' = fulfillmentMode === 'delivery' ? 'delivery' : 'retiro';
   const [pickupStoreId, setPickupStoreId] = useState(PICKUP_STORES[0].id);
 
   // Checkout state (synced with active account)
@@ -183,6 +194,13 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
     `CAL-${Math.floor(1000 + Math.random() * 9000)}`
   );
   const [qrSecondsLeft, setQrSecondsLeft] = useState(600);
+  const [qrSessionId, setQrSessionId] = useState('');
+  const [qrPayUrl, setQrPayUrl] = useState('');
+  const [qrSessionStatus, setQrSessionStatus] = useState<'idle' | 'pending' | 'paid' | 'expired'>(
+    'idle'
+  );
+  const [qrLanOrigin, setQrLanOrigin] = useState<string | null>(null);
+  const autoSubmittedSessionRef = useRef<string>('');
 
   const [couponCode, setCouponCode] = useState(activeCouponCode || 'BIENVENIDA');
   const [couponApplied, setCouponApplied] = useState(Boolean(activeCouponCode));
@@ -258,6 +276,14 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
     () => cart.reduce((acc, item) => acc + item.price * item.qty, 0),
     [cart]
   );
+  const cartHasAccessories = useMemo(
+    () =>
+      cart.some((item) => {
+        const matched = allProducts.find((p) => p.sku === item.sku);
+        return matched?.category === 'accesorios' || item.sku.startsWith('ACC-');
+      }),
+    [cart, allProducts]
+  );
   const totalCartUnits = useMemo(
     () => cart.reduce((acc, item) => acc + item.qty, 0),
     [cart]
@@ -268,9 +294,35 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
   const freeShippingRemaining = Math.max(0, freeShippingThreshold - subtotal);
   const freeShippingProgress = Math.min(100, (subtotal / freeShippingThreshold) * 100);
   const shippingCost =
-    cart.length === 0 || deliveryMode === 'retiro' || subtotal >= freeShippingThreshold
+    cart.length === 0 ||
+    fulfillmentMode !== 'delivery' ||
+    subtotal >= freeShippingThreshold
       ? 0
       : selectedRegion.rate;
+
+  useEffect(() => {
+    if (cart.length === 0 && checkoutStep > 1) {
+      setCheckoutStep(1);
+    }
+  }, [cart.length, checkoutStep]);
+
+  useEffect(() => {
+    if (cartHasAccessories && fulfillmentMode === 'digital') {
+      setFulfillmentMode('delivery');
+      if (checkoutStep === 3) setCheckoutStep(1);
+      onShowToast(
+        'Modo físico requerido',
+        'Tu carrito incluye accesorios físicos, por lo que no aplica entrega digital PDF.',
+        'info'
+      );
+    }
+  }, [cartHasAccessories, fulfillmentMode]);
+
+  useEffect(() => {
+    if (fulfillmentMode === 'digital' && paymentMethod === 'Contra entrega') {
+      setPaymentMethod('Yape / Plin QR');
+    }
+  }, [fulfillmentMode, paymentMethod]);
   const couponEval = useMemo(
     () =>
       couponApplied
@@ -290,22 +342,109 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
   }, [reviews, product.sku]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const host = window.location.hostname;
+    const isNonRoutableHost =
+      host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1';
+    if (!isNonRoutableHost) return;
+
+    let active = true;
+    fetch('/api/qr-pay/network')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { originHint?: string | null } | null) => {
+        if (active && data?.originHint) {
+          setQrLanOrigin(data.originHint);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (checkoutStep !== 3 || paymentMethod !== 'Yape / Plin QR' || grandTotal <= 0) return;
+
     let cancelled = false;
-    generatePaymentQrDataUrl({
-      wallet: walletBrand,
-      amount: grandTotal,
-      reference: qrRefCode,
-    })
-      .then((url) => {
-        if (!cancelled) setQrDataUrl(url);
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    const isNonRoutableHost =
+      host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1';
+
+    const itemsSummary =
+      cart.map((i) => `${i.qty}x ${i.title}`).join(' + ') ||
+      'Compra en CALIFORNIA Libros & Manga';
+
+    const fallbackStaticQr = () => {
+      generatePaymentQrDataUrl({
+        wallet: walletBrand,
+        amount: grandTotal,
+        reference: qrRefCode,
+      })
+        .then((url) => {
+          if (!cancelled) setQrDataUrl(url);
+        })
+        .catch(() => {
+          if (!cancelled) setQrDataUrl('');
+        });
+    };
+
+    const resolveOrigin = async (): Promise<string> => {
+      if (!isNonRoutableHost) return window.location.origin;
+      if (qrLanOrigin) return qrLanOrigin;
+      try {
+        const netRes = await fetch('/api/qr-pay/network');
+        if (netRes.ok) {
+          const netData = (await netRes.json()) as { originHint?: string | null };
+          if (netData?.originHint) {
+            if (!cancelled) setQrLanOrigin(netData.originHint);
+            return netData.originHint;
+          }
+        }
+      } catch {
+        // ignore
+      }
+      return window.location.origin;
+    };
+
+    Promise.all([
+      resolveOrigin(),
+      fetch('/api/qr-pay/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          wallet: walletBrand,
+          amount: grandTotal,
+          refCode: qrRefCode,
+          itemsSummary,
+          customerName: customerName.trim() || 'Cliente CALIFORNIA',
+        }),
+      }).then(async (res) => {
+        if (!res.ok) throw new Error('QR session error');
+        return (await res.json()) as { sessionId: string };
+      }),
+    ])
+      .then(async ([baseOrigin, { sessionId }]) => {
+        if (cancelled) return;
+        const payUrl = `${baseOrigin}/pago-movil/${sessionId}`;
+        setQrSessionId(sessionId);
+        setQrPayUrl(payUrl);
+        setQrSessionStatus('pending');
+        const qrImg = await generatePaymentUrlQrDataUrl(payUrl, walletBrand);
+        if (!cancelled) setQrDataUrl(qrImg);
       })
       .catch(() => {
-        if (!cancelled) setQrDataUrl('');
+        if (!cancelled) {
+          setQrSessionId('');
+          setQrPayUrl('');
+          setQrSessionStatus('idle');
+          fallbackStaticQr();
+        }
       });
+
     return () => {
       cancelled = true;
     };
-  }, [walletBrand, grandTotal, qrRefCode]);
+  }, [paymentMethod, walletBrand, grandTotal, qrRefCode, qrLanOrigin]);
 
   useEffect(() => {
     if (paymentMethod !== 'Yape / Plin QR') return;
@@ -387,39 +526,240 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
     setReviewRating(5);
   };
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
-    e.preventDefault();
+  const validateStep2 = (showFeedback: boolean): boolean => {
     if (!account.isSignedIn) {
-      onShowToast(
-        'Inicia sesión para finalizar tu compra',
-        'Tus libros en el carrito se mantendrán guardados al entrar o crear tu cuenta.',
-        'info'
-      );
-      onOpenAccount('login');
-      return;
+      if (showFeedback) {
+        onShowToast(
+          'Inicia sesión para continuar',
+          'Tus libros en el carrito se mantendrán guardados al entrar o crear tu cuenta.',
+          'info'
+        );
+        onOpenAccount('login');
+      }
+      return false;
     }
     if (cart.length === 0) {
-      onShowToast('Tu carrito está vacío', 'Agrega al menos un título para confirmar el pedido.', 'warning');
-      return;
+      if (showFeedback) {
+        onShowToast('Tu carrito está vacío', 'Agrega al menos un título para continuar.', 'warning');
+      }
+      return false;
     }
     if (!customerName.trim() || !documentNumber.trim() || !email.trim() || !phone.trim()) {
-      onShowToast('Completa tus datos de entrega', 'Nombre, documento, teléfono y correo son obligatorios.', 'warning');
-      return;
+      if (showFeedback) {
+        onShowToast(
+          'Completa tus datos',
+          'Nombres, documento, teléfono y correo electrónico son obligatorios.',
+          'warning'
+        );
+      }
+      return false;
     }
     if (documentType === 'boleta' && !/^\d{8}$/.test(documentNumber.trim())) {
-      onShowToast('DNI inválido', 'Para Boleta Electrónica ingresa un DNI de 8 dígitos.', 'warning');
-      return;
-    }
-    if (!/^\d{9}$/.test(phone.replace(/\s+/g, ''))) {
-      onShowToast('Teléfono inválido', 'Ingresa un número celular peruano de 9 dígitos.', 'warning');
-      return;
+      if (showFeedback) {
+        onShowToast('DNI inválido', 'Para Boleta Electrónica ingresa un DNI de 8 dígitos.', 'warning');
+      }
+      return false;
     }
     if (documentType === 'factura' && !/^\d{11}$/.test(documentNumber.trim())) {
-      onShowToast('RUC inválido', 'Para Factura Electrónica ingresa un RUC de 11 dígitos.', 'warning');
-      return;
+      if (showFeedback) {
+        onShowToast('RUC inválido', 'Para Factura Electrónica ingresa un RUC de 11 dígitos.', 'warning');
+      }
+      return false;
     }
     if (documentType === 'factura' && !businessName.trim()) {
-      onShowToast('Falta Razón Social', 'Ingresa la razón social de la empresa para la factura.', 'warning');
+      if (showFeedback) {
+        onShowToast('Falta Razón Social', 'Ingresa la razón social de la empresa para la factura.', 'warning');
+      }
+      return false;
+    }
+    if (!/^\d{9}$/.test(phone.replace(/\s+/g, ''))) {
+      if (showFeedback) {
+        onShowToast('Teléfono inválido', 'Ingresa un número celular peruano de 9 dígitos.', 'warning');
+      }
+      return false;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      if (showFeedback) {
+        onShowToast('Correo inválido', 'Ingresa un correo electrónico válido para tu comprobante.', 'warning');
+      }
+      return false;
+    }
+    if (fulfillmentMode === 'delivery') {
+      if (district.trim().length < 2) {
+        if (showFeedback) {
+          onShowToast('Falta el distrito', 'Ingresa tu distrito de entrega para continuar.', 'warning');
+        }
+        return false;
+      }
+      if (address.trim().length < 5) {
+        if (showFeedback) {
+          onShowToast('Falta la dirección', 'Ingresa la dirección exacta de entrega.', 'warning');
+        }
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const handleStep1Continue = () => {
+    if (cart.length === 0) {
+      onShowToast(
+        'Tu carrito está vacío',
+        'Agrega al menos un libro, manga o accesorio antes de continuar.',
+        'warning'
+      );
+      return;
+    }
+    if (fulfillmentMode === 'digital' && cartHasAccessories) {
+      onShowToast(
+        'Modalidad no disponible',
+        'Tu pedido incluye accesorios físicos. Elige Envío a Domicilio o Retiro en Tienda.',
+        'warning'
+      );
+      return;
+    }
+    setCheckoutStep(2);
+  };
+
+  const handleStep2Continue = () => {
+    if (!validateStep2(true)) return;
+    setQrRefCode(`CAL-${Math.floor(1000 + Math.random() * 9000)}`);
+    setQrSecondsLeft(600);
+    setQrSessionStatus('idle');
+    setYapeCode('');
+    setCheckoutStep(3);
+  };
+
+  const submitOrderToStore = async () => {
+    setIsProcessingPayment(true);
+    try {
+      const isDigital = fulfillmentMode === 'digital';
+      const created = await onPlaceOrder({
+        customerName: customerName.trim(),
+        documentType,
+        documentNumber: documentNumber.trim(),
+        businessName: documentType === 'factura' ? businessName.trim() : undefined,
+        email: email.trim(),
+        phone: phone.replace(/\s+/g, ''),
+        department: isDigital
+          ? 'Entrega Digital (PDF)'
+          : deliveryMode === 'retiro'
+            ? 'Retiro en Tienda Lima'
+            : selectedRegion.dept,
+        district: isDigital
+          ? 'Descarga inmediata'
+          : deliveryMode === 'retiro'
+            ? selectedStore.name.split('—')[0].trim()
+            : district.trim(),
+        address: isDigital
+          ? `Envío PDF digital a ${email.trim()}`
+          : deliveryMode === 'retiro'
+            ? selectedStore.name
+            : address.trim(),
+        subtotal,
+        shipping: shippingCost,
+        discount: discountAmount,
+        total: grandTotal,
+        paymentMethod,
+        deliveryMode,
+        pickupStore: isDigital
+          ? 'Entrega Digital PDF (Descarga inmediata)'
+          : deliveryMode === 'retiro'
+            ? selectedStore.name
+            : undefined,
+        couponCode: couponApplied ? couponCode.trim().toUpperCase() : '',
+      });
+      setConfirmedOrder(created);
+      setCheckoutStep(1);
+      setQrSessionStatus('idle');
+      setQrSessionId('');
+      setYapeCode('');
+    } catch (err) {
+      onShowToast(
+        'No se pudo procesar el pedido',
+        err instanceof Error ? err.message : 'Verifica el stock disponible.',
+        'warning'
+      );
+    } finally {
+      setIsProcessingPayment(false);
+    }
+  };
+
+  useEffect(() => {
+    if (
+      checkoutStep !== 3 ||
+      paymentMethod !== 'Yape / Plin QR' ||
+      !qrSessionId ||
+      qrSessionStatus !== 'pending'
+    ) {
+      return;
+    }
+
+    const pollId = window.setInterval(async () => {
+      try {
+        const res = await fetch(`/api/qr-pay/sessions/${encodeURIComponent(qrSessionId)}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          status?: 'pending' | 'paid' | 'expired';
+          operationCode?: string;
+          wallet?: WalletBrand;
+        };
+
+        if (data.status === 'expired') {
+          setQrSessionStatus('expired');
+          return;
+        }
+
+        if (data.status === 'paid') {
+          setQrSessionStatus('paid');
+          if (data.operationCode) setYapeCode(data.operationCode);
+          if (data.wallet) setWalletBrand(data.wallet);
+          setQrZoomOpen(false);
+
+          if (validateStep2(false) && autoSubmittedSessionRef.current !== qrSessionId) {
+            autoSubmittedSessionRef.current = qrSessionId;
+            onShowToast(
+              'Pago QR confirmado desde tu celular',
+              `Operación ${data.operationCode || ''} recibida. Generando tu comprobante...`,
+              'success'
+            );
+            await submitOrderToStore();
+          } else {
+            onShowToast(
+              'Pago QR autorizado en el celular',
+              `Código ${data.operationCode || ''} recibido. Completa tus datos y presiona Pagar y Confirmar.`,
+              'success'
+            );
+          }
+        }
+      } catch {
+        // Ignore transient network errors while polling
+      }
+    }, 1500);
+
+    return () => window.clearInterval(pollId);
+  }, [
+    checkoutStep,
+    paymentMethod,
+    qrSessionId,
+    qrSessionStatus,
+    account.isSignedIn,
+    cart.length,
+    fulfillmentMode,
+    customerName,
+    documentNumber,
+    email,
+    phone,
+    documentType,
+    businessName,
+    district,
+    address,
+  ]);
+
+  const handleSubmitOrder = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateStep2(true)) {
+      setCheckoutStep(2);
       return;
     }
     if (paymentMethod === 'Tarjeta VISA') {
@@ -439,47 +779,15 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
     if (paymentMethod === 'Yape / Plin QR' && yapeCode.trim().length < 4) {
       onShowToast(
         'Falta código de operación',
-        `Ingresa el número de operación de tu transferencia ${walletBrand} (mín. 4 dígitos).`,
+        `Escanea el QR con tu celular o ingresa el número de operación ${walletBrand} (mín. 4 dígitos).`,
         'warning'
       );
       return;
     }
 
     setIsProcessingPayment(true);
-    setTimeout(async () => {
-      try {
-        const created = await onPlaceOrder({
-          customerName: customerName.trim(),
-          documentType,
-          documentNumber: documentNumber.trim(),
-          businessName: documentType === 'factura' ? businessName.trim() : undefined,
-          email: email.trim(),
-          phone: phone.replace(/\s+/g, ''),
-          department: deliveryMode === 'retiro' ? 'Retiro en Tienda Lima' : selectedRegion.dept,
-          district: deliveryMode === 'retiro' ? selectedStore.name.split('—')[0].trim() : district.trim() || 'San Borja',
-          address:
-            deliveryMode === 'retiro'
-              ? selectedStore.name
-              : address.trim() || 'Entrega coordinada por WhatsApp',
-          subtotal,
-          shipping: shippingCost,
-          discount: discountAmount,
-          total: grandTotal,
-          paymentMethod,
-          deliveryMode,
-          pickupStore: deliveryMode === 'retiro' ? selectedStore.name : undefined,
-          couponCode: couponApplied ? couponCode.trim().toUpperCase() : '',
-        });
-        setConfirmedOrder(created);
-      } catch (err) {
-        onShowToast(
-          'No se pudo procesar el pedido',
-          err instanceof Error ? err.message : 'Verifica el stock disponible.',
-          'warning'
-        );
-      } finally {
-        setIsProcessingPayment(false);
-      }
+    setTimeout(() => {
+      void submitOrderToStore();
     }, 650);
   };
 
@@ -1138,13 +1446,20 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
             <div className="bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl p-3.5 space-y-2 border border-transparent dark:border-[#2d214a]">
               <div className="flex items-center justify-between text-[11px] font-bold">
                 <span className="text-[#49454d] dark:text-[#cec0e4] inline-flex items-center gap-1.5">
-                  <Truck className="w-3.5 h-3.5 text-[#6844c7] dark:text-[#c4b0ff]" />
-                  {deliveryMode === 'retiro'
-                    ? 'Retiro en tienda: ¡Gratis hoy!'
-                    : 'Envío gratis desde S/ 150.00'}
+                  {fulfillmentMode === 'digital' ? (
+                    <FileText className="w-3.5 h-3.5 text-[#6844c7] dark:text-[#c4b0ff]" />
+                  ) : (
+                    <Truck className="w-3.5 h-3.5 text-[#6844c7] dark:text-[#c4b0ff]" />
+                  )}
+                  {fulfillmentMode === 'digital'
+                    ? 'Entrega Digital PDF: ¡Sin envío!'
+                    : fulfillmentMode === 'retiro'
+                      ? 'Retiro en tienda: ¡Gratis hoy!'
+                      : 'Envío gratis desde S/ 150.00'}
                 </span>
                 <span className="text-[#6844c7] dark:text-[#c4b0ff] tabular-nums">
-                  {deliveryMode === 'retiro' || (freeShippingRemaining === 0 && subtotal > 0)
+                  {fulfillmentMode !== 'delivery' ||
+                  (freeShippingRemaining === 0 && subtotal > 0)
                     ? '¡Desbloqueado!'
                     : `Faltan S/ ${freeShippingRemaining.toFixed(2)}`}
                 </span>
@@ -1153,7 +1468,7 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
                 <div
                   className="h-full bg-[#6844c7] rounded-full transition-all duration-300"
                   style={{
-                    width: `${deliveryMode === 'retiro' ? 100 : freeShippingProgress}%`,
+                    width: `${fulfillmentMode !== 'delivery' ? 100 : freeShippingProgress}%`,
                   }}
                 />
               </div>
@@ -1393,59 +1708,178 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
               )}
             </div>
 
-            {/* Step 1: Delivery Mode (Envío a Domicilio vs Retiro en Tienda) */}
-            <div className="space-y-2.5">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6844c7] dark:text-[#c4b0ff] block">
-                1. Modalidad de Entrega
-              </span>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setDeliveryMode('delivery')}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                    deliveryMode === 'delivery'
-                      ? 'bg-[#e8ddff]/40 dark:bg-[#2a1b4e] border-[#6844c7] shadow-xs'
-                      : 'bg-[#f5f3ef] dark:bg-[#0b041d] border-[#e4e2de] dark:border-[#2d214a]'
-                  }`}
-                >
-                  <Truck className="w-4 h-4 text-[#6844c7] dark:text-[#c4b0ff] shrink-0" />
-                  <div>
-                    <span className="text-[12px] font-bold text-[#0b041d] dark:text-white block leading-tight">
-                      Envío a Domicilio
-                    </span>
-                    <span className="text-[10px] text-[#49454d] dark:text-[#cec0e4] block">
-                      Lima 24h / Provincias
-                    </span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setDeliveryMode('retiro')}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                    deliveryMode === 'retiro'
-                      ? 'bg-[#e8ddff]/40 dark:bg-[#2a1b4e] border-[#6844c7] shadow-xs'
-                      : 'bg-[#f5f3ef] dark:bg-[#0b041d] border-[#e4e2de] dark:border-[#2d214a]'
-                  }`}
-                >
-                  <Store className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <div>
-                    <span className="text-[12px] font-bold text-[#0b041d] dark:text-white block leading-tight">
-                      Retiro en Tienda
-                    </span>
-                    <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 block">
-                      Gratis • Listo en 2h
-                    </span>
-                  </div>
-                </button>
-              </div>
+            {/* Wizard Stepper Progress */}
+            <div className="grid grid-cols-3 gap-1.5 bg-[#f5f3ef] dark:bg-[#0b041d] p-1.5 rounded-xl border border-[#e4e2de]/70 dark:border-[#2d214a]">
+              {[
+                { step: 1 as const, label: '1. Modalidad' },
+                { step: 2 as const, label: '2. Tus Datos' },
+                { step: 3 as const, label: '3. Pago' },
+              ].map((item) => {
+                const isActive = checkoutStep === item.step;
+                const isDone = checkoutStep > item.step;
+                const canClickBack = item.step < checkoutStep;
+                return (
+                  <button
+                    key={item.step}
+                    type="button"
+                    disabled={!canClickBack && !isActive}
+                    onClick={() => {
+                      if (canClickBack) setCheckoutStep(item.step);
+                    }}
+                    className={`py-2 px-2 rounded-lg text-[11px] font-extrabold transition-all flex items-center justify-center gap-1 ${
+                      isActive
+                        ? 'bg-[#6844c7] text-white shadow-xs'
+                        : isDone
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 cursor-pointer hover:bg-emerald-500/25'
+                          : 'text-[#7a757d] dark:text-[#7f7499] cursor-not-allowed opacity-70'
+                    }`}
+                  >
+                    {isDone && <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
+            {/* Step 1: Delivery / Digital Mode */}
+            {checkoutStep === 1 && (
+              <div className="space-y-3">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6844c7] dark:text-[#c4b0ff] block">
+                  Paso 1 de 3 · Elige tu modalidad
+                </span>
+
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setFulfillmentMode('delivery')}
+                    className={`w-full p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                      fulfillmentMode === 'delivery'
+                        ? 'bg-[#e8ddff]/40 dark:bg-[#2a1b4e] border-[#6844c7] shadow-xs'
+                        : 'bg-[#f5f3ef] dark:bg-[#0b041d] border-[#e4e2de] dark:border-[#2d214a]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Truck className="w-5 h-5 text-[#6844c7] dark:text-[#c4b0ff] shrink-0" />
+                      <div>
+                        <span className="text-[13px] font-bold text-[#0b041d] dark:text-white block leading-tight">
+                          Envío a Domicilio (Físico)
+                        </span>
+                        <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4] block">
+                          Lima 24h / Provincias · Gratis desde S/ 150
+                        </span>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-bold text-[#6844c7] dark:text-[#c4b0ff] shrink-0">
+                      {subtotal >= 150 ? 'Gratis' : `S/ ${selectedRegion.rate}`}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setFulfillmentMode('retiro')}
+                    className={`w-full p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                      fulfillmentMode === 'retiro'
+                        ? 'bg-[#e8ddff]/40 dark:bg-[#2a1b4e] border-[#6844c7] shadow-xs'
+                        : 'bg-[#f5f3ef] dark:bg-[#0b041d] border-[#e4e2de] dark:border-[#2d214a]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Store className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <div>
+                        <span className="text-[13px] font-bold text-[#0b041d] dark:text-white block leading-tight">
+                          Retiro en Tienda (Físico)
+                        </span>
+                        <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4] block">
+                          Miraflores, San Borja o Surco · Listo en 2h
+                        </span>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                      Gratis
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={cartHasAccessories}
+                    onClick={() => {
+                      if (!cartHasAccessories) setFulfillmentMode('digital');
+                    }}
+                    className={`w-full p-3.5 rounded-xl border text-left transition-all flex items-center justify-between gap-3 ${
+                      cartHasAccessories
+                        ? 'bg-[#f5f3ef]/60 dark:bg-[#0b041d]/50 border-[#e4e2de] dark:border-[#2d214a] opacity-55 cursor-not-allowed'
+                        : fulfillmentMode === 'digital'
+                          ? 'bg-[#e8ddff]/40 dark:bg-[#2a1b4e] border-[#6844c7] shadow-xs cursor-pointer'
+                          : 'bg-[#f5f3ef] dark:bg-[#0b041d] border-[#e4e2de] dark:border-[#2d214a] cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <FileText className="w-5 h-5 text-[#6844c7] dark:text-[#c4b0ff] shrink-0" />
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[13px] font-bold text-[#0b041d] dark:text-white leading-tight">
+                            Entrega Digital (PDF)
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-[#6844c7]/15 text-[#6844c7] dark:text-[#c4b0ff] text-[9px] font-extrabold uppercase">
+                            Lectura inmediata
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4] block">
+                          {cartHasAccessories
+                            ? 'Deshabilitado: tu carrito incluye accesorios físicos'
+                            : 'Para libros, mangas, novelas y cómics · Descarga en PDF'}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                      Sin envío
+                    </span>
+                  </button>
+                </div>
+
+                {cart.length === 0 && (
+                  <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-300/60 dark:border-amber-700/50 rounded-xl px-3 py-2">
+                    Tu bolsa está vacía. Agrega al menos un producto arriba para continuar.
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={cart.length === 0}
+                  onClick={handleStep1Continue}
+                  className="w-full py-3.5 px-5 rounded-xl bg-[#0b041d] dark:bg-[#6844c7] hover:bg-[#6844c7] dark:hover:bg-[#5028ad] text-white text-[14px] font-bold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <span>Continuar a Tus Datos</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
             {/* Step 2: Comprobante SUNAT + Customer Data */}
-            <div className="bg-[#f5f3ef] dark:bg-[#0b041d] rounded-2xl p-4 space-y-3.5 border border-[#e4e2de]/70 dark:border-[#2d214a]">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6844c7] dark:text-[#c4b0ff] block">
-                2. Datos del Cliente y Comprobante (SUNAT)
-              </span>
+            {checkoutStep === 2 && (
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between gap-2 bg-[#e8ddff]/35 dark:bg-[#231545] border border-[#6844c7]/40 rounded-xl px-3.5 py-2 text-[11px]">
+                  <span className="font-bold text-[#0b041d] dark:text-white truncate">
+                    Modalidad:{' '}
+                    {fulfillmentMode === 'digital'
+                      ? 'Entrega Digital (PDF)'
+                      : fulfillmentMode === 'retiro'
+                        ? 'Retiro en Tienda'
+                        : 'Envío a Domicilio'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCheckoutStep(1)}
+                    className="font-extrabold text-[#6844c7] dark:text-[#c4b0ff] hover:underline shrink-0 cursor-pointer"
+                  >
+                    Cambiar
+                  </button>
+                </div>
+
+                <div className="bg-[#f5f3ef] dark:bg-[#0b041d] rounded-2xl p-4 space-y-3.5 border border-[#e4e2de]/70 dark:border-[#2d214a]">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6844c7] dark:text-[#c4b0ff] block">
+                    Paso 2 de 3 · Datos del Cliente y Comprobante (SUNAT)
+                  </span>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -1583,7 +2017,17 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
                   />
                 </div>
 
-                {deliveryMode === 'retiro' ? (
+                {fulfillmentMode === 'digital' ? (
+                  <div className="rounded-xl bg-[#e8ddff]/45 dark:bg-[#1d1238] border border-[#6844c7]/40 p-3 text-[11px] text-[#21005e] dark:text-[#e8ddff] flex items-start gap-2.5">
+                    <FileText className="w-4 h-4 text-[#6844c7] dark:text-[#c4b0ff] shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="block">Entrega Digital Inmediata (PDF)</strong>
+                      <span className="text-[#49454d] dark:text-[#cec0e4]">
+                        No necesitas dirección física. Al finalizar el pago podrás descargar tu PDF al instante y recibirás la boleta en <strong>{email || 'tu correo'}</strong>.
+                      </span>
+                    </div>
+                  </div>
+                ) : fulfillmentMode === 'retiro' ? (
                   <div>
                     <label className="text-[11px] font-bold text-[#49454d] dark:text-[#cec0e4] block mb-1">
                       Selecciona la Sede de Retiro (Gratis)
@@ -1658,10 +2102,55 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
               </div>
             </div>
 
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setCheckoutStep(1)}
+                    className="px-4 py-3.5 rounded-xl bg-[#efeeea] dark:bg-[#241b36] hover:bg-[#e4e2de] dark:hover:bg-[#31244a] text-[#0b041d] dark:text-white text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Atrás</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStep2Continue}
+                    className="flex-1 py-3.5 px-5 rounded-xl bg-[#0b041d] dark:bg-[#6844c7] hover:bg-[#6844c7] dark:hover:bg-[#5028ad] text-white text-[14px] font-bold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
+                  >
+                    <span>Continuar a Pasarela de Pago</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Step 3: Store Payment Gateway Methods */}
+            {checkoutStep === 3 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 bg-[#e8ddff]/35 dark:bg-[#231545] border border-[#6844c7]/40 rounded-xl px-3.5 py-2 text-[11px]">
+                <div className="min-w-0">
+                  <span className="font-bold text-[#0b041d] dark:text-white block truncate">
+                    {customerName} · {documentType === 'factura' ? 'RUC' : 'DNI'} {documentNumber}
+                  </span>
+                  <span className="text-[#49454d] dark:text-[#cec0e4] block truncate">
+                    {fulfillmentMode === 'digital'
+                      ? `PDF digital a ${email}`
+                      : fulfillmentMode === 'retiro'
+                        ? selectedStore.name
+                        : `${address}, ${district}`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCheckoutStep(2)}
+                  className="font-extrabold text-[#6844c7] dark:text-[#c4b0ff] hover:underline shrink-0 cursor-pointer"
+                >
+                  Editar
+                </button>
+              </div>
+
             <div className="space-y-2.5">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6844c7] dark:text-[#c4b0ff] block">
-                3. Pasarela de Pago (Elige cómo pagar)
+                Paso 3 de 3 · Pasarela de Pago (Elige cómo pagar)
               </span>
 
               {/* Option A: Tarjeta VISA / Mastercard */}
@@ -1890,22 +2379,64 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
                           </button>
                         </div>
 
-                        <div className="flex items-center justify-between text-[11px] tabular-nums">
+                        <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums flex-wrap">
                           <span className="text-[#49454d] dark:text-[#cec0e4]">
                             Monto exacto: <strong className="text-[#0b041d] dark:text-white">S/ {grandTotal.toFixed(2)}</strong>
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setQrRefCode(`CAL-${Math.floor(1000 + Math.random() * 9000)}`);
-                              setQrSecondsLeft(600);
-                            }}
-                            className="text-[#6844c7] dark:text-[#c4b0ff] font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                            <span>Renovar QR</span>
-                          </button>
+                          <div className="flex items-center gap-2.5">
+                            {qrSessionId && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  window.open(
+                                    `${window.location.origin}/pago-movil/${qrSessionId}`,
+                                    '_blank',
+                                    'noopener,noreferrer'
+                                  );
+                                }}
+                                className="text-[#49454d] dark:text-[#cec0e4] font-semibold hover:text-[#6844c7] dark:hover:text-[#c4b0ff] hover:underline cursor-pointer"
+                              >
+                                Probar en pestaña
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setQrRefCode(`CAL-${Math.floor(1000 + Math.random() * 9000)}`);
+                                setQrSecondsLeft(600);
+                                setYapeCode('');
+                              }}
+                              className="text-[#6844c7] dark:text-[#c4b0ff] font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                              <span>Renovar QR</span>
+                            </button>
+                          </div>
                         </div>
+
+                        {qrSessionId && (
+                          <div
+                            className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-2 ${
+                              qrSessionStatus === 'paid'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-700/50'
+                                : 'bg-[#f5f3ef] dark:bg-[#1d1338] text-[#49454d] dark:text-[#cec0e4] border border-[#e4e2de] dark:border-[#2d214a]'
+                            }`}
+                          >
+                            {qrSessionStatus === 'paid' ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>¡Pago autorizado desde el celular! (Op. {yapeCode})</span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                                <span className="min-w-0 truncate">
+                                  Escanea con tu celular ({qrPayUrl.replace(/^https?:\/\//, '').split('/')[0] || 'red local'})
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        )}
 
                         <div className="space-y-1">
                           <label className="text-[10px] font-bold text-[#49454d] dark:text-[#cec0e4] block">
@@ -1925,46 +2456,50 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
                 )}
               </div>
 
-              {/* Option C: Pago Contra Entrega */}
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('Contra entrega')}
-                className={`w-full p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
-                  paymentMethod === 'Contra entrega'
-                    ? 'bg-[#e8ddff]/35 dark:bg-[#231545] border-[#6844c7]'
-                    : 'bg-[#f5f3ef] dark:bg-[#0b041d] border-[#e4e2de] dark:border-[#2d214a]'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                      paymentMethod === 'Contra entrega'
-                        ? 'border-[#6844c7]'
-                        : 'border-[#7a757d]'
-                    }`}
-                  >
-                    {paymentMethod === 'Contra entrega' && (
-                      <span className="w-2 h-2 rounded-full bg-[#6844c7]" />
-                    )}
-                  </span>
-                  <div>
-                    <span className="text-[13px] font-bold text-[#0b041d] dark:text-white block">
-                      Pago Contra Entrega / En Caja
+              {/* Option C: Pago Contra Entrega (solo físico) */}
+              {fulfillmentMode !== 'digital' && (
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('Contra entrega')}
+                  className={`w-full p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                    paymentMethod === 'Contra entrega'
+                      ? 'bg-[#e8ddff]/35 dark:bg-[#231545] border-[#6844c7]'
+                      : 'bg-[#f5f3ef] dark:bg-[#0b041d] border-[#e4e2de] dark:border-[#2d214a]'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                        paymentMethod === 'Contra entrega'
+                          ? 'border-[#6844c7]'
+                          : 'border-[#7a757d]'
+                      }`}
+                    >
+                      {paymentMethod === 'Contra entrega' && (
+                        <span className="w-2 h-2 rounded-full bg-[#6844c7]" />
+                      )}
                     </span>
-                    <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4] block">
-                      Efectivo o POS móvil al recibir tu pedido o al recoger en tienda
-                    </span>
+                    <div>
+                      <span className="text-[13px] font-bold text-[#0b041d] dark:text-white block">
+                        Pago Contra Entrega / En Caja
+                      </span>
+                      <span className="text-[11px] text-[#49454d] dark:text-[#cec0e4] block">
+                        Efectivo o POS móvil al recibir tu pedido o al recoger en tienda
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <Banknote className="w-5 h-5 text-[#0b041d] dark:text-white shrink-0" />
-              </button>
+                  <Banknote className="w-5 h-5 text-[#0b041d] dark:text-white shrink-0" />
+                </button>
+              )}
             </div>
 
             {/* Security Notice */}
             <div className="bg-[#f5f3ef] dark:bg-[#0b041d] rounded-xl p-3 flex items-start gap-2.5 text-[11px] text-[#49454d] dark:text-[#cec0e4]">
               <ShieldCheck className="w-4 h-4 text-[#6844c7] dark:text-[#c4b0ff] shrink-0 mt-0.5" />
               <span>
-                Tienda Virtual CALIFORNIA Perú: Se emitirá un comprobante electrónico y recibirás una notificación Push al confirmar tu pago y en cada cambio de envío.
+                {fulfillmentMode === 'digital'
+                  ? 'Entrega Digital PDF: Al confirmar tu pago podrás descargar tus títulos en PDF al instante junto a tu comprobante SUNAT.'
+                  : 'Tienda Virtual CALIFORNIA Perú: Se emitirá un comprobante electrónico y recibirás una notificación Push al confirmar tu pago y en cada cambio de envío.'}
               </span>
             </div>
 
@@ -1989,23 +2524,35 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
               </button>
             )}
 
-            <button
-              type="submit"
-              disabled={cart.length === 0 || isProcessingPayment}
-              className="w-full py-3.5 px-5 rounded-xl bg-[#0b041d] dark:bg-[#6844c7] hover:bg-[#6844c7] dark:hover:bg-[#5028ad] text-white text-[14px] font-bold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
-            >
-              {isProcessingPayment ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Procesando Pago Seguro...</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-4 h-4 text-[#e8ddff]" />
-                  <span>Pagar y Confirmar • S/ {grandTotal.toFixed(2)}</span>
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setCheckoutStep(2)}
+                className="px-4 py-3.5 rounded-xl bg-[#efeeea] dark:bg-[#241b36] hover:bg-[#e4e2de] dark:hover:bg-[#31244a] text-[#0b041d] dark:text-white text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Atrás</span>
+              </button>
+              <button
+                type="submit"
+                disabled={cart.length === 0 || isProcessingPayment}
+                className="flex-1 py-3.5 px-5 rounded-xl bg-[#0b041d] dark:bg-[#6844c7] hover:bg-[#6844c7] dark:hover:bg-[#5028ad] text-white text-[14px] font-bold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
+              >
+                {isProcessingPayment ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Procesando Pago Seguro...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-[#e8ddff]" />
+                    <span>Pagar y Confirmar • S/ {grandTotal.toFixed(2)}</span>
+                  </>
+                )}
+              </button>
+            </div>
+            </div>
+            )}
           </form>
         </aside>
       </div>
@@ -2159,6 +2706,35 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
               </div>
             </div>
 
+            {(confirmedOrder.department === 'Entrega Digital (PDF)' ||
+              confirmedOrder.pickupStore?.includes('Digital PDF')) && (
+              <div className="rounded-2xl bg-[#e8ddff]/50 dark:bg-[#231545] border border-[#6844c7]/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6844c7] dark:text-[#c4b0ff] block">
+                    Edición Digital Lista
+                  </span>
+                  <p className="text-[12px] font-bold text-[#0b041d] dark:text-white">
+                    Descarga tu ejemplar digital en PDF ahora mismo
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void downloadDigitalEditionPdf(confirmedOrder, allProducts);
+                    onShowToast(
+                      'Edición Digital descargada',
+                      `Edicion-Digital-${confirmedOrder.id}.pdf`,
+                      'success'
+                    );
+                  }}
+                  className="py-2.5 px-4 rounded-xl bg-[#6844c7] hover:bg-[#5028ad] text-white text-[12px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer shrink-0"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>Descargar Libro PDF</span>
+                </button>
+              </div>
+            )}
+
             <div
               className={`grid grid-cols-1 ${
                 account.isSignedIn && account.role === 'admin'
@@ -2178,7 +2754,7 @@ export const ProductCheckoutPage: React.FC<ProductCheckoutPageProps> = ({
                 className="py-2.5 px-3 rounded-xl bg-[#0b041d] dark:bg-[#241b36] hover:bg-[#6844c7] text-white text-[12px] font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <FileDown className="w-3.5 h-3.5" />
-                <span>Descargar PDF</span>
+                <span>Comprobante PDF</span>
               </button>
               <button
                 type="button"

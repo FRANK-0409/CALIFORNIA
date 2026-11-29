@@ -78,6 +78,9 @@ const ProductCheckoutPage = lazy(() =>
 const AdminDashboardPage = lazy(() =>
   import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
 );
+const MobileQrPayPage = lazy(() =>
+  import('./pages/MobileQrPayPage').then((m) => ({ default: m.MobileQrPayPage }))
+);
 
 class RouteErrorBoundary extends Component<
   { children: ReactNode },
@@ -1848,6 +1851,22 @@ export default function App() {
     </div>
   );
 
+  const mobileQrSessionId = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    const match = window.location.pathname.match(/^\/pago-movil\/([a-zA-Z0-9_-]+)/i);
+    return match ? decodeURIComponent(match[1]) : null;
+  }, []);
+
+  if (mobileQrSessionId) {
+    return (
+      <RouteErrorBoundary>
+        <Suspense fallback={routeFallback}>
+          <MobileQrPayPage sessionId={mobileQrSessionId} />
+        </Suspense>
+      </RouteErrorBoundary>
+    );
+  }
+
   if (activeRoute === 'admin' && isAdmin) {
     return (
       <>
@@ -1896,6 +1915,7 @@ export default function App() {
           account={account}
           registeredUsers={registeredUsers}
           orders={userOrders}
+          products={products}
           wishlistCount={wishlist.length}
           pushEnabled={currentUserPushEnabled}
           unreadPushCount={unreadPushCount}
@@ -2084,6 +2104,7 @@ export default function App() {
         account={account}
         registeredUsers={registeredUsers}
         orders={userOrders}
+        products={products}
         wishlistCount={wishlist.length}
         pushEnabled={currentUserPushEnabled}
         unreadPushCount={unreadPushCount}
